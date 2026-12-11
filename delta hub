@@ -138,6 +138,28 @@ padBtn("d","down2","ВНИЗ",UDim2.new(1,-106,1,-106),72)
 padBtn("zi","plus","БЛИЖЕ",UDim2.new(0,34,1,-216),72)
 padBtn("zo","minus","ДАЛЬШЕ",UDim2.new(0,128,1,-216),72)
 
+local lookAim=false
+local lookBtn=new("TextButton",{Size=UDim2.fromOffset(88,36),Position=UDim2.new(1,-104,0,16),BackgroundColor3=OFF,BackgroundTransparency=.1,Text="Обзор",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=OFFTX,AutoButtonColor=false,Visible=false,ZIndex=8},gui)
+round(lookBtn,10)
+local lookStroke=stroke(lookBtn,OFFST,1.5)
+local function paintLookBtn()
+	if lookAim then
+		lookBtn.BackgroundColor3=ACC
+		lookBtn.TextColor3=W
+		lookBtn.Text="Обзор: ВКЛ"
+		lookStroke.Color=ACC2
+	else
+		lookBtn.BackgroundColor3=OFF
+		lookBtn.TextColor3=OFFTX
+		lookBtn.Text="Обзор"
+		lookStroke.Color=OFFST
+	end
+end
+C(lookBtn.MouseButton1Click:Connect(function()
+	lookAim=not lookAim
+	paintLookBtn()
+end))
+
 local fv,fg,froot,yaw,lastCF,camOn
 local spec
 local zm,vacc=1.2,0
@@ -163,6 +185,9 @@ local function killFly()
 	restoreVeh()
 	froot=nil
 	lastCF=nil
+	lookAim=false
+	paintLookBtn()
+	lookBtn.Visible=false
 	pad.Visible=editing
 	for _,p in pairs(pbtn)do p.held(false) end
 	for k in pairs(hold)do hold[k]=false end
@@ -180,11 +205,12 @@ local function flyStep(dt)
 	local h=hum()
 	local seat=h and h.SeatPart
 	if not(S.fly and seat and(seat:IsA("VehicleSeat")or seat:IsA("Seat")))then
-		if froot or(pad.Visible and not editing)then killFly() end
+		if froot or(pad.Visible and not editing)or lookBtn.Visible then killFly() end
 		return
 	end
 	local r=seat.AssemblyRootPart or seat
 	pad.Visible=true
+	lookBtn.Visible=not editing
 	if froot~=r then
 		if fv then fv:Destroy() end
 		if fg then fg:Destroy() end
@@ -202,11 +228,32 @@ local function flyStep(dt)
 		vacc=vacc+dt
 		if vacc>=.25 then vacc=0 vehNoclip(r) end
 	end
-	local t=(hold.left and 1 or 0)-(hold.right and 1 or 0)
-	yaw=yaw+math.rad(t*TURN*dt)
+
+	local cam=workspace.CurrentCamera
+	if lookAim and cam and not spec then
+		local lv=cam.CFrame.LookVector
+		local flat=Vector3.new(lv.X,0,lv.Z)
+		if flat.Magnitude>1e-4 then
+			yaw=math.atan2(-flat.X,-flat.Z)
+		end
+	else
+		local t=(hold.left and 1 or 0)-(hold.right and 1 or 0)
+		yaw=yaw+math.rad(t*TURN*dt)
+	end
+
 	local cf=CFrame.fromEulerAnglesYXZ(0,yaw,0)
-	local fwd=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
-	if fwd.Magnitude>1e-4 then fwd=fwd.Unit else fwd=Vector3.zAxis end
+	r.CFrame=CFrame.new(r.Position)*cf
+
+	local fwd
+	if lookAim then
+		fwd=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
+		if fwd.Magnitude>1e-4 then fwd=fwd.Unit else fwd=Vector3.zAxis end
+	else
+		local rlv=r.CFrame.LookVector
+		fwd=Vector3.new(rlv.X,0,rlv.Z)
+		if fwd.Magnitude>1e-4 then fwd=fwd.Unit else fwd=Vector3.zAxis end
+	end
+
 	local v=Vector3.zero
 	if hold.f then v=v+fwd*cfg.fly end
 	if hold.b then v=v-fwd*cfg.fly end
@@ -216,16 +263,27 @@ local function flyStep(dt)
 	fg.CFrame=cf
 	r.AssemblyAngularVelocity=Vector3.zero
 	if v.Magnitude<.05 then r.AssemblyLinearVelocity=Vector3.zero end
+
 	local z=(hold.zo and 1 or 0)-(hold.zi and 1 or 0)
 	if z~=0 then zm=math.clamp(zm*math.exp(z*dt*1.4),.35,6) end
-	local cam=workspace.CurrentCamera
+
 	if cam and not spec then
-		cam.CameraType=Enum.CameraType.Scriptable
-		camOn=true
-		local p=r.Position
-		local want=CFrame.lookAt(p-fwd*18*zm+Vector3.new(0,7*zm,0),p+fwd*8+Vector3.new(0,2,0))
-		lastCF=lastCF and lastCF:Lerp(want,math.clamp(dt*14,0,1))or want
-		cam.CFrame=lastCF
+		if lookAim then
+			camOn=true
+			if cam.CameraType~=Enum.CameraType.Custom then
+				cam.CameraType=Enum.CameraType.Custom
+			end
+			if cam.CameraSubject~=r then
+				cam.CameraSubject=r
+			end
+		else
+			cam.CameraType=Enum.CameraType.Scriptable
+			camOn=true
+			local p=r.Position
+			local want=CFrame.lookAt(p-fwd*18*zm+Vector3.new(0,7*zm,0),p+fwd*8+Vector3.new(0,2,0))
+			lastCF=lastCF and lastCF:Lerp(want,math.clamp(dt*14,0,1))or want
+			cam.CFrame=lastCF
+		end
 	end
 end
 
@@ -940,6 +998,7 @@ local function setEditor(on)
 		editing=true
 		qb.Visible=false
 		invBtn.Visible=false
+		lookBtn.Visible=false
 		ed.Visible=true
 		top.Visible=true
 		pad.Visible=true
