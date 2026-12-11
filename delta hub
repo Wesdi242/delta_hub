@@ -1,4 +1,4 @@
-[11.12.2026 14:51] 2 акк: local P,RS,UIS=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService")
+local P,RS,UIS=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService")
 local HS=game:GetService("HttpService")
 local plr=P.LocalPlayer
 local pg=plr:WaitForChild("PlayerGui")
@@ -90,7 +90,7 @@ st.Transparency=.32
 local box=new("Frame",{BackgroundTransparency=1,Size=txt and UDim2.new(1,0,.55,0)or UDim2.fromScale(1,1),Position=txt and UDim2.new(0,0,.06,0)or UDim2.new()},b)
 icon(box,kind,Color3.fromRGB(248,250,255),turn and .62 or .8)
 if txt then
-[11.12.2026 14:51] 2 акк: new("TextLabel",{Size=UDim2.new(1,0,0,16),Position=UDim2.new(0,0,1,-20),BackgroundTransparency=1,Text=txt,TextColor3=Color3.fromRGB(215,222,238),Font=Enum.Font.GothamSemibold,TextSize=10},b)
+new("TextLabel",{Size=UDim2.new(1,0,0,16),Position=UDim2.new(0,0,1,-20),BackgroundTransparency=1,Text=txt,TextColor3=Color3.fromRGB(215,222,238),Font=Enum.Font.GothamSemibold,TextSize=10},b)
 end
 local function held(h)
 hold[key]=h
@@ -204,7 +204,7 @@ if t then t:Destroy() end
 end
 end
 local function clrB(p)
-[11.12.2026 14:51] 2 акк: if beams[p] then beams[p]:Destroy() beams[p]=nil end
+if beams[p] then beams[p]:Destroy() beams[p]=nil end
 end
 local function espOne(p,c,hrp,me)
 if not c:FindFirstChild("DHL") then
@@ -281,7 +281,7 @@ local b=new("TextButton",{LayoutOrder=order,Size=UDim2.fromOffset(w,h),Text="",A
 round(b,10)
 local s=stroke(b,OFFST)
 local bx=new("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(0,.5),Size=UDim2.fromOffset(18,18),Position=UDim2.new(0,8,.5,0)},b)
-[11.12.2026 14:51] 2 акк: local setc=icon(bx,ik,ic,1)
+local setc=icon(bx,ik,ic,1)
 local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,30,0,0),Size=UDim2.new(1,-34,1,0),Text=txt,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},b)
 return b,s,l,setc
 end
@@ -351,14 +351,14 @@ local f=new("Frame",{LayoutOrder=order,Size=UDim2.new(1,0,0,48),BackgroundColor3
 round(f,10)
 stroke(f,OFFST)
 new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,6),Size=UDim2.new(1,-110,0,18),Text=title,Font=Enum.Font.GothamSemibold,TextSize=12,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
-[11.12.2026 14:51] 2 акк: new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,24),Size=UDim2.new(1,-110,0,16),Text=sub,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
+new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,24),Size=UDim2.new(1,-110,0,16),Text=sub,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
 local b=new("TextButton",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-8,.5,0),Size=UDim2.fromOffset(86,30),BackgroundColor3=ACC,Text=btxt,Font=Enum.Font.GothamBold,TextSize=11,TextColor3=W,AutoButtonColor=false},f)
 round(b,8)
 C(b.MouseButton1Click:Connect(fn))
 end
 local ed=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.5,Active=true,Visible=false,ZIndex=1},gui)
 local top=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,ZIndex=10},gui)
-new("TextLabel",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,16),Size=UDim2.fromOffset(300,40),BackgroundTransparency=1,Text="Редактор: перетаскивайте кнопки Car Fly\nКрестик — сохранить и выйти",TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextStrokeTransparency=.4},top)
+new("TextLabel",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,16),Size=UDim2.fromOffset(300,40),BackgroundTransparency=1,Text="Редактор: перетаскивайте кнопки Car Fly\nКрестик - сохранить и выйти",TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextStrokeTransparency=.4},top)
 local rstB=new("TextButton",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,64),Size=UDim2.fromOffset(120,30),BackgroundColor3=OFF,Text="Сбросить",Font=Enum.Font.GothamBold,TextSize=12,TextColor3=RED,AutoButtonColor=false},top)
 round(rstB,8)
 stroke(rstB,OFFST)
@@ -444,7 +444,7 @@ if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
 end
 end))
 C(RS.Stepped:Connect(function()
-[11.12.2026 14:51] 2 акк: if S.noclip then
+if S.noclip then
 local c=plr.Character
 if c then
 for _,p in ipairs(c:GetDescendants())do
@@ -489,4 +489,15 @@ if not(S.esp or S.look) then return end
 acc=acc+dt
 local tick=acc>=.2
 if tick then acc=0 end
-local me=pl
+local me=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+for _,p in ipairs(P:GetPlayers())do
+if p~=plr then
+local c=p.Character
+local hrp=c and c:FindFirstChild("HumanoidRootPart")
+if S.esp and hrp and(tick or not c:FindFirstChild("DHL")) then espOne(p,c,hrp,me) end
+if S.look and c then lookOne(p,c,hrp) else clrB(p) end
+end
+end
+end))
+capture()
+paint()
