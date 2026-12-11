@@ -528,25 +528,34 @@ invStroke.Color=OFFST
 end
 end
 do
-local idrag,imoved,id0,ip0=false,false,nil,nil
+local idrag,imoved,id0,ioff=false,false,nil,nil
 C(invBtn.InputBegan:Connect(function(i)
-if ptr(i) then idrag=true imoved=false id0=i.Position ip0=invBtn.AbsolutePosition end
+if ptr(i) then
+idrag=true
+imoved=false
+id0=i.Position
+ioff=Vector2.new(i.Position.X-invBtn.Position.X.Offset,i.Position.Y-invBtn.Position.Y.Offset)
+end
 end))
-C(invBtn.InputChanged:Connect(function(i)
+C(UIS.InputChanged:Connect(function(i)
 if idrag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
 local d=i.Position-id0
-if d.Magnitude>6 then imoved=true end
+if d.Magnitude>8 then imoved=true end
 if imoved then
 local vp=gui.AbsoluteSize
 local sz=invBtn.AbsoluteSize
-invBtn.Position=UDim2.fromOffset(math.clamp(ip0.X+d.X,0,math.max(0,vp.X-sz.X)),math.clamp(ip0.Y+d.Y,0,math.max(0,vp.Y-sz.Y)))
+local nx=math.clamp(i.Position.X-ioff.X,0,math.max(0,vp.X-sz.X))
+local ny=math.clamp(i.Position.Y-ioff.Y,0,math.max(0,vp.Y-sz.Y))
+invBtn.Position=UDim2.fromOffset(math.floor(nx),math.floor(ny))
 end
 end
 end))
-C(invBtn.InputEnded:Connect(function(i)
-if ptr(i) and idrag then
+C(UIS.InputEnded:Connect(function(i)
+if idrag and ptr(i)then
+local wasMoved=imoved
 idrag=false
-if not imoved then
+imoved=false
+if not wasMoved then
 S.invis=not S.invis
 paintInvBtn()
 task.spawn(applyInvis,S.invis)
