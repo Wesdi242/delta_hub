@@ -280,9 +280,9 @@ local o=esp[p]or mkEsp(p)
 local c=p.Character
 local hrp=c and c:FindFirstChild("HumanoidRootPart")
 local h=c and c:FindFirstChildOfClass("Humanoid")
-if not hrp or(h and h.Health<=0)then hideEsp(o) continue end
-local pos,on=cam:WorldToViewportPoint(hrp.Position)
-if not on then hideEsp(o) continue end
+local pos,on=Vector3.zero,false
+if hrp and not(h and h.Health<=0)then pos,on=cam:WorldToViewportPoint(hrp.Position)end
+if not on then hideEsp(o) else
 local top=cam:WorldToViewportPoint(hrp.Position+Vector3.new(0,2.9,0))
 local bot=cam:WorldToViewportPoint(hrp.Position-Vector3.new(0,3.1,0))
 local bh=math.max(8,math.abs(bot.Y-top.Y))
@@ -333,6 +333,7 @@ ln.Rotation=math.deg(math.atan2(dy,dx))
 ln.Visible=true
 else ln.Visible=false end
 else ln.Visible=false end
+end
 end
 end
 end
