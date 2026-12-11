@@ -123,6 +123,7 @@ padBtn("d","down2","ВНИЗ",UDim2.new(1,-106,1,-106),72)
 padBtn("zi","plus","БЛИЖЕ",UDim2.new(0,34,1,-216),72)
 padBtn("zo","minus","ДАЛЬШЕ",UDim2.new(0,128,1,-216),72)
 local fv,fg,froot,yaw,lastCF,camOn
+local spec
 local zm,vacc=1,0
 local vsaved={}
 local function restoreVeh()
@@ -196,7 +197,7 @@ if v.Magnitude<.05 then r.AssemblyLinearVelocity=Vector3.zero end
 local z=(hold.zo and 1 or 0)-(hold.zi and 1 or 0)
 if z~=0 then zm=math.clamp(zm*math.exp(z*dt*1.4),.2,6) end
 local cam=workspace.CurrentCamera
-if cam then
+if cam and not spec then
 cam.CameraType=Enum.CameraType.Scriptable
 camOn=true
 local p=r.Position
@@ -247,7 +248,17 @@ local SKC=Color3.fromRGB(255,255,255)
 local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
 local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
 local function mkTxt(col)
-return new("TextLabel",{Size=UDim2.fromOffset(120,14),BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.2,Font=Enum.Font.GothamBold,TextSize=12,Visible=false},espL)
+local l=new("TextLabel",{Size=UDim2.fromOffset(40,10),BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.3,Font=Enum.Font.GothamBold,TextSize=12,TextScaled=true,Visible=false},espL)
+new("UITextSizeConstraint",{MaxTextSize=12,MinTextSize=1},l)
+return l
+end
+local function putTxt(l,txt,x,y,w,h)
+local fs=math.min(h,w/(math.max(1,utf8.len(txt)or #txt)*.55))
+if fs<6 then l.Visible=false return end
+l.Text=txt
+l.Position=UDim2.fromOffset(x,y)
+l.Size=UDim2.fromOffset(w,h)
+l.Visible=true
 end
 local function mkEsp(p)
 local box=new("Frame",{BackgroundColor3=ESPC,BackgroundTransparency=.9,BorderSizePixel=0,Visible=false},espL)
@@ -281,18 +292,20 @@ local c=p.Character
 local hrp=c and c:FindFirstChild("HumanoidRootPart")
 local h=c and c:FindFirstChildOfClass("Humanoid")
 local pos,on=Vector3.zero,false
-if hrp and not(h and h.Health<=0)then pos,on=cam:WorldToViewportPoint(hrp.Position)end
+if hrp and p~=spec and not(h and h.Health<=0)then pos,on=cam:WorldToViewportPoint(hrp.Position)end
 if not on then hideEsp(o) else
 local top=cam:WorldToViewportPoint(hrp.Position+Vector3.new(0,2.9,0))
 local bot=cam:WorldToViewportPoint(hrp.Position-Vector3.new(0,3.1,0))
 local bh=math.max(8,math.abs(bot.Y-top.Y))
 local bw=bh*.55
 local ty=math.min(top.Y,bot.Y)
+local lh=math.clamp(bh*.09,6,13)
+local lx,lw=pos.X-bw/2+7,bw-8
+local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
 if S.box then
 o.box.Position=UDim2.fromOffset(pos.X-bw/2,ty)
 o.box.Size=UDim2.fromOffset(bw,bh)
 o.box.Visible=true
-local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
 local mh=h and h.MaxHealth>0 and h.MaxHealth or 100
 local fr=math.clamp(hp/mh,0,1)
 o.hb.Position=UDim2.fromOffset(pos.X-bw/2+3,ty+3)
@@ -301,18 +314,14 @@ o.hb.F.Size=UDim2.fromScale(1,fr)
 o.hb.F.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
 o.hb.Visible=true
 local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
-o.ds.Position=UDim2.fromOffset(pos.X-60,ty+bh-16)
-o.ds.Text=string.format("%d м  %d HP",d,math.floor(hp))
-o.ds.Visible=true
+putTxt(o.ds,string.format("%dм %dHP",d,math.floor(hp)),lx,ty+bh-lh-2,lw,lh)
 else
 o.box.Visible=false
 o.hb.Visible=false
 o.ds.Visible=false
 end
 if S.names then
-o.nm.Position=UDim2.fromOffset(pos.X-60,ty-16)
-o.nm.Text=p.DisplayName
-o.nm.Visible=true
+putTxt(o.nm,p.DisplayName,lx,ty+2,lw,lh)
 else
 o.nm.Visible=false
 end
@@ -358,9 +367,12 @@ b.Size=Vector3.new(.12,.12,len)
 b.CFrame=CFrame.lookAt(a,e)*CFrame.new(0,0,-len/2)
 end
 local btns={}
+local tabcur,setTab
 local function paint()
 for k,b in pairs(btns)do
-local on=S[k]
+local on
+if b.tab then on=tabcur==b.tab else on=S[b.sk or k]end
+if b.t then b.l.Text=on and b.t[1]or b.t[2]end
 b.b.BackgroundColor3=on and ACC or OFF
 b.l.TextColor3=on and W or OFFTX
 b.i(on and W or DOT)
@@ -402,11 +414,13 @@ local setc=icon(bx,ik,ic,1)
 local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,30,0,0),Size=UDim2.new(1,-34,1,0),Text=txt,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},b)
 return b,s,l,setc
 end
-local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","Подсветка"},{"look","Взгляд"},{"cnoclip","Car NoClip"}}
+local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","Подсветка","esp"},{"look","Взгляд"},{"cnoclip","Car NoClip"},{"tp","Телепорт","tp"}}
 for i,d in ipairs(defs)do
 local b,s,l,ic=cell(grid,i,112,34,d[2],"dot",DOT)
-btns[d[1]]={b=b,s=s,l=l,i=ic}
-C(b.MouseButton1Click:Connect(function()set(d[1],not S[d[1]])end))
+btns[d[1]]={b=b,s=s,l=l,i=ic,tab=d[3]}
+C(b.MouseButton1Click:Connect(function()
+if d[3]then setTab(d[3])else set(d[1],not S[d[1]])end
+end))
 end
 local function val(order,label,key,lo,hi)
 local c=new("Frame",{LayoutOrder=order,BackgroundColor3=OFF,BackgroundTransparency=.1},grid)
@@ -430,20 +444,160 @@ stroke(ep,OFFST)
 new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},ep)
 new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},ep)
 new("TextLabel",{LayoutOrder=0,Size=UDim2.fromOffset(112,18),BackgroundTransparency=1,Text="Подсветка",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left},ep)
+do
+local b,s2,l,ic=cell(ep,1,112,34,"Включить","dot",DOT)
+btns.espOn={b=b,s=s2,l=l,i=ic,sk="esp",t={"Включено","Включить"}}
+C(b.MouseButton1Click:Connect(function()set("esp",not S.esp)end))
+end
 for i,d in ipairs({{"box","Квадрат"},{"names","Имя"},{"skel","Скелет"}})do
-local b,s2,l,ic=cell(ep,i,112,34,d[2],"dot",DOT)
+local b,s2,l,ic=cell(ep,i+1,112,34,d[2],"dot",DOT)
 btns[d[1]]={b=b,s=s2,l=l,i=ic}
 C(b.MouseButton1Click:Connect(function()set(d[1],not S[d[1]])end))
 end
-new("TextLabel",{LayoutOrder=4,Size=UDim2.fromOffset(112,26),BackgroundTransparency=1,Text="Метры и HP показаны в квадрате",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},ep)
+new("TextLabel",{LayoutOrder=5,Size=UDim2.fromOffset(112,38),BackgroundTransparency=1,Text="Имя, метры и HP внутри квадрата",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},ep)
+local tpP,stopSpec
+do
+tpP=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.fromOffset(230,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1},gui)
+round(tpP,12)
+stroke(tpP,OFFST)
+new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},tpP)
+new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},tpP)
+new("TextLabel",{LayoutOrder=0,Size=UDim2.new(1,0,0,18),BackgroundTransparency=1,Text="Игроки на сервере",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left},tpP)
+local lst=new("ScrollingFrame",{LayoutOrder=1,Size=UDim2.new(1,0,0,150),BackgroundColor3=OFF,BackgroundTransparency=.1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},tpP)
+round(lst,10)
+stroke(lst,OFFST)
+new("UIPadding",{PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,4),PaddingLeft=UDim.new(0,4),PaddingRight=UDim.new(0,4)},lst)
+new("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},lst)
+local empty=new("TextLabel",{LayoutOrder=0,Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text="Других игроков нет",Font=Enum.Font.Gotham,TextSize=11,TextColor3=OFFTX,Visible=false},lst)
+local brow=new("Frame",{LayoutOrder=2,Size=UDim2.new(1,0,0,34),BackgroundTransparency=1},tpP)
+new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},brow)
+local tpB=cell(brow,1,104,34,"Телепорт","dot",ACC2)
+local specB,_,specL=cell(brow,2,104,34,"Следить","dot",ACC2)
+local stL=new("TextLabel",{LayoutOrder=3,Size=UDim2.new(1,0,0,16),BackgroundTransparency=1,Text="Выбери игрока",Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},tpP)
+local rows,selP={},nil
+local ROWC=Color3.fromRGB(34,38,52)
+local function updSpec()
+specL.Text=(spec and(not selP or selP==spec))and"Стоп"or"Следить"
+end
+local function pick(p)
+selP=p
+for q,r in pairs(rows)do r.BackgroundColor3=q==p and ACC or ROWC end
+stL.Text=p and p.DisplayName or"Выбери игрока"
+updSpec()
+end
+local function refreshList()
+for _,r in pairs(rows)do r:Destroy()end
+rows={}
+local n=0
+for _,p in ipairs(P:GetPlayers())do
+if p~=plr and p.Parent==P then
+n=n+1
+local nm=p.DisplayName==p.Name and p.Name or p.DisplayName.." (@"..p.Name..")"
+local b=new("TextButton",{LayoutOrder=n,Size=UDim2.new(1,0,0,30),BackgroundColor3=p==selP and ACC or ROWC,Text=nm,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,AutoButtonColor=false},lst)
+round(b,8)
+new("UIPadding",{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},b)
+C(b.MouseButton1Click:Connect(function()pick(p)end))
+rows[p]=b
+end
+end
+empty.Visible=n==0
+if selP and not rows[selP]then pick(nil)end
+end
+local function startSpec(p)
+spec=p
+camOn=false
+local cam=workspace.CurrentCamera
+local th=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+if cam then
+cam.CameraType=Enum.CameraType.Custom
+if th then cam.CameraSubject=th end
+end
+end
+stopSpec=function()
+if not spec then return end
+spec=nil
+local cam=workspace.CurrentCamera
+local h=hum()
+if cam and h then cam.CameraSubject=h end
+updSpec()
+end
+C(tpB.MouseButton1Click:Connect(function()
+local p=selP
+if not p or p.Parent~=P then
+stL.Text="Выбери игрока"
+return
+end
+local th=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+if not th then
+stL.Text="У игрока нет персонажа"
+return
+end
+local h=hum()
+local seat=h and h.SeatPart
+if seat then
+local r=seat.AssemblyRootPart or seat
+r.CFrame=CFrame.new(th.Position+Vector3.new(0,6,0))*(r.CFrame-r.CFrame.Position)
+else
+local c=plr.Character
+if not c then return end
+c:PivotTo(th.CFrame*CFrame.new(0,0,3))
+end
+stL.Text="Телепорт: "..p.DisplayName
+end))
+C(specB.MouseButton1Click:Connect(function()
+if spec and(not selP or selP==spec)then
+stopSpec()
+stL.Text="Слежка выключена"
+elseif selP and selP.Parent==P then
+local th=selP.Character and selP.Character:FindFirstChildOfClass("Humanoid")
+if not th then
+stL.Text="У игрока нет персонажа"
+return
+end
+startSpec(selP)
+updSpec()
+stL.Text="Слежка: "..selP.DisplayName
+else
+stL.Text="Выбери игрока"
+end
+end))
 C(RS.RenderStepped:Connect(function()
-local on=S.esp and qb.Visible and holder.Visible and grid.Visible
-ep.Visible=on and true or false
-if on then
+if not spec then return end
+local cam=workspace.CurrentCamera
+local th=spec.Character and spec.Character:FindFirstChildOfClass("Humanoid")
+if cam and th then
+if cam.CameraType~=Enum.CameraType.Custom then cam.CameraType=Enum.CameraType.Custom end
+if cam.CameraSubject~=th then cam.CameraSubject=th end
+end
+end))
+C(P.PlayerAdded:Connect(function()task.defer(refreshList)end))
+C(P.PlayerRemoving:Connect(function(p)
+if spec==p then
+stopSpec()
+stL.Text="Игрок вышел"
+end
+task.defer(refreshList)
+end))
+refreshList()
+setTab=function(n)
+if tabcur==n then n=nil end
+tabcur=n
+if n=="tp"then refreshList()end
+paint()
+end
+end
+local panels={esp=ep,tp=tpP}
+C(RS.RenderStepped:Connect(function()
+local show=qb.Visible and holder.Visible and grid.Visible
 local vp=gui.AbsoluteSize
+for n,f in pairs(panels)do
+local on=show and tabcur==n
+f.Visible=on
+if on then
 local x=holder.AbsolutePosition.X+holder.AbsoluteSize.X+6
-x=math.min(x,math.max(0,vp.X-ep.AbsoluteSize.X))
-ep.Position=UDim2.fromOffset(x,holder.AbsolutePosition.Y)
+x=math.min(x,math.max(0,vp.X-f.AbsoluteSize.X))
+f.Position=UDim2.fromOffset(x,holder.AbsolutePosition.Y)
+end
 end
 end))
 local offB=cell(row,0,108,36,"Всё выкл","dot",RED)
@@ -453,6 +607,7 @@ C(offB.MouseButton1Click:Connect(function()
 for _,d in ipairs(defs)do
 if d[1]~="cnoclip" and S[d[1]] then set(d[1],false) end
 end
+stopSpec()
 end))
 C(closeB.MouseButton1Click:Connect(function()
 local ws,wj,wsit=S.speed,S.jump,S.sit
@@ -462,6 +617,7 @@ if wj then applyJump() end
 if wsit then applySit() end
 restoreNoclip()
 killFly()
+stopSpec()
 for _,p in ipairs(P:GetPlayers())do clr1(p) end
 for p in pairs(beams)do clrB(p) end
 for _,c in ipairs(conns)do c:Disconnect() end
