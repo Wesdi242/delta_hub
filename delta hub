@@ -207,12 +207,18 @@ local function vehNoclip(r)
 	end
 end
 local function vehSolid(r)
+	restoreVeh()
 	local list=getVehParts(r)
+	local hasCollidable=false
 	for _,q in ipairs(list)do
-		if q:IsA("BasePart")then
-			if vsaved[q]==nil then vsaved[q]=q.CanCollide end
-			q.CanCollide=true
+		if q:IsA("BasePart")and q.CanCollide then
+			hasCollidable=true
+			break
 		end
+	end
+	if not hasCollidable and r:IsA("BasePart")then
+		if vsaved[r]==nil then vsaved[r]=r.CanCollide end
+		r.CanCollide=true
 	end
 end
 local function killFly()
@@ -370,29 +376,26 @@ local function flyStep(dt)
 			r.AssemblyLinearVelocity=Vector3.zero
 		end
 	else
-		local _,curYaw,_=r.CFrame:ToEulerAnglesYXZ()
 		local targetYawCF=CFrame.fromEulerAnglesYXZ(pitch,yaw,0)
-		local onlyYawChanged=math.abs(curYaw-yaw)>1e-4 or math.abs(pitch)>1e-4
+		local turnInput=(hold.left and 1 or 0)-(hold.right and 1 or 0)
+		local rotateActive=lookAim or turnInput~=0
 		local step=v*dt
 		local safeStep,hitStatic=clipMoveAgainstStatic(r,vehList,vehSeen,step)
 		if hitStatic then
 			if safeStep.Magnitude>1e-4 then
 				r.CFrame=CFrame.new(r.Position+safeStep)*targetYawCF
-			elseif onlyYawChanged then
+			elseif rotateActive then
 				r.CFrame=CFrame.new(r.Position)*targetYawCF
 			end
 			fv.Velocity=Vector3.zero
 			r.AssemblyLinearVelocity=Vector3.zero
 			r.AssemblyAngularVelocity=Vector3.zero
 		else
-			if onlyYawChanged then
+			if rotateActive then
 				r.CFrame=CFrame.new(r.Position)*targetYawCF
 			end
 			fv.Velocity=v
-			r.AssemblyAngularVelocity=Vector3.zero
-			if v.Magnitude<.05 then
-				r.AssemblyLinearVelocity=Vector3.zero
-			else
+			if v.Magnitude>=.05 then
 				pushDynamicAhead(r,vehList,vehSeen,v)
 			end
 		end
