@@ -199,9 +199,18 @@ local function getVehParts(r)
 	if ok and parts then
 		for _,q in ipairs(parts)do addPart(q) end
 	end
-	local m=r:FindFirstAncestorOfClass("Model")
-	if m and m~=workspace and m~=plr.Character and not m:FindFirstChildOfClass("Humanoid")then
-		for _,q in ipairs(m:GetDescendants())do addPart(q) end
+	local cur=r.Parent
+	while cur and cur~=workspace and cur~=plr.Character do
+		if cur:IsA("Model")and cur:FindFirstChildOfClass("Humanoid")then
+			break
+		end
+		if cur:IsA("Model")or cur:IsA("Folder")then
+			for _,q in ipairs(cur:GetDescendants())do addPart(q) end
+		end
+		if cur:IsA("Model")then
+			break
+		end
+		cur=cur.Parent
 	end
 	return list,seen
 end
@@ -1237,12 +1246,17 @@ C(RS.Stepped:Connect(function()
 			end
 		end
 	end
-	if S.fly and S.cnoclip and froot and froot.Parent then
-		local list=getVehParts(froot)
-		for _,q in ipairs(list)do
-			if q:IsA("BasePart")then
-				if vsaved[q]==nil then vsaved[q]=q.CanCollide end
-				if q.CanCollide then q.CanCollide=false end
+	if S.cnoclip then
+		local h=hum()
+		local seat=h and h.SeatPart
+		local vroot=(froot and froot.Parent and froot)or(seat and(seat.AssemblyRootPart or seat))
+		if vroot and vroot.Parent then
+			local list=getVehParts(vroot)
+			for _,q in ipairs(list)do
+				if q:IsA("BasePart")then
+					if vsaved[q]==nil then vsaved[q]=q.CanCollide end
+					if q.CanCollide then q.CanCollide=false end
+				end
 			end
 		end
 	end
