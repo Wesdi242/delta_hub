@@ -229,9 +229,42 @@ end
 end
 local beams={}
 local esp={}
+local ESPC=Color3.fromRGB(255,80,95)
+local SKC=Color3.fromRGB(255,255,255)
+local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
+local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
+local function getCharBounds(c,hrp)
+local minX,maxX,minY,maxY,minZ,maxZ=math.huge,-math.huge,math.huge,-math.huge,math.huge,-math.huge
+local found=false
+for _,q in ipairs(c:GetChildren())do
+if q:IsA("BasePart")and q.Name~="HumanoidRootPart"then
+found=true
+local cf,sz=q.CFrame,q.Size*.5
+local sx,sy,szv=sz.X,sz.Y,sz.Z
+local r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11=cf:GetComponents()
+local ex=math.abs(r3)*sx+math.abs(r6)*sy+math.abs(r9)*szv
+local ey=math.abs(r4)*sx+math.abs(r7)*sy+math.abs(r10)*szv
+local ez=math.abs(r5)*sx+math.abs(r8)*sy+math.abs(r11)*szv
+if r0-ex<minX then minX=r0-ex end
+if r0+ex>maxX then maxX=r0+ex end
+if r1-ey<minY then minY=r1-ey end
+if r1+ey>maxY then maxY=r1+ey end
+if r2-ez<minZ then minZ=r2-ez end
+if r2+ez>maxZ then maxZ=r2+ez end
+end
+end
+if not found then
+local p=hrp.Position
+minX,maxX=p.X-1,p.X+1
+minY,maxY=p.Y-2.8,p.Y+2.4
+minZ,maxZ=p.Z-1,p.Z+1
+end
+return Vector3.new(minX,minY,minZ),Vector3.new(maxX,maxY,maxZ)
+end
 local function clr1(p)
 local o=esp[p]
 if o then
+if o.hl then o.hl:Destroy() end
 o.box:Destroy()
 o.hb:Destroy()
 o.nm:Destroy()
@@ -243,36 +276,44 @@ end
 local function clrB(p)
 if beams[p] then beams[p]:Destroy() beams[p]=nil end
 end
-local ESPC=Color3.fromRGB(255,80,95)
-local SKC=Color3.fromRGB(255,255,255)
-local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
-local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
 local function mkTxt(col)
-local l=new("TextLabel",{Size=UDim2.fromOffset(40,10),BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.3,Font=Enum.Font.GothamBold,TextSize=12,TextScaled=true,Visible=false},espL)
-new("UITextSizeConstraint",{MaxTextSize=12,MinTextSize=1},l)
-return l
+return new("TextLabel",{BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.25,Font=Enum.Font.GothamBold,TextSize=11,TextTruncate=Enum.TextTruncate.AtEnd,Visible=false},espL)
 end
-local function putTxt(l,txt,x,y,w,h)
-local fs=math.min(h,w/(math.max(1,utf8.len(txt)or #txt)*.55))
-if fs<6 then l.Visible=false return end
+local function putTxt(l,txt,cx,y,maxW,h)
+if h<6 or maxW<10 then l.Visible=false return end
+local sz=math.clamp(math.floor(h),7,12)
+local approxW=math.max(16,math.ceil((utf8.len(txt)or #txt)*sz*.58)+4)
+local w=math.min(maxW,approxW)
 l.Text=txt
-l.Position=UDim2.fromOffset(x,y)
-l.Size=UDim2.fromOffset(w,h)
+l.TextSize=sz
+l.Size=UDim2.fromOffset(w,math.max(7,math.floor(h)))
+l.Position=UDim2.fromOffset(math.floor(cx-w/2),math.floor(y))
 l.Visible=true
 end
 local function mkEsp(p)
-local box=new("Frame",{BackgroundColor3=ESPC,BackgroundTransparency=.9,BorderSizePixel=0,Visible=false},espL)
-new("UIStroke",{Color=ESPC,Thickness=1.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},box)
+local box=new("Frame",{BackgroundColor3=ESPC,BackgroundTransparency=.92,BorderSizePixel=0,Visible=false},espL)
+new("UIStroke",{Color=ESPC,Thickness=1.5,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},box)
 local hb=new("Frame",{BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.35,BorderSizePixel=0,Visible=false},espL)
 local hf=new("Frame",{Name="F",AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(80,255,120)},hb)
-local o={box=box,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
+local o={hl=nil,box=box,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
 for i=1,14 do
 o.ln[i]=new("Frame",{AnchorPoint=Vector2.new(.5,.5),BackgroundColor3=SKC,BorderSizePixel=0,Visible=false},espL)
 end
 esp[p]=o
 return o
 end
-local function hideEsp(o)
+local function syncHighlight(o,c,active)
+if not active or not c then
+if o.hl then o.hl:Destroy() o.hl=nil end
+return
+end
+if not o.hl or not o.hl.Parent or o.hl.Adornee~=c then
+if o.hl then o.hl:Destroy() end
+o.hl=new("Highlight",{Name="DHL",FillColor=ESPC,OutlineColor=Color3.fromRGB(255,235,240),FillTransparency=.58,OutlineTransparency=.08,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,Adornee=c},c)
+end
+end
+local function hideEsp(o,c)
+syncHighlight(o,c,false)
 o.box.Visible=false
 o.hb.Visible=false
 o.nm.Visible=false
@@ -280,7 +321,10 @@ o.ds.Visible=false
 for _,l in ipairs(o.ln)do l.Visible=false end
 end
 local function espStep()
-if not S.esp then return end
+if not S.esp then
+for _,o in pairs(esp)do hideEsp(o,nil) end
+return
+end
 local cam=workspace.CurrentCamera
 if not cam then return end
 local mc=plr.Character
@@ -291,39 +335,66 @@ local o=esp[p]or mkEsp(p)
 local c=p.Character
 local hrp=c and c:FindFirstChild("HumanoidRootPart")
 local h=c and c:FindFirstChildOfClass("Humanoid")
-local pos,on=Vector3.zero,false
-if hrp and p~=spec and not(h and h.Health<=0)then pos,on=cam:WorldToViewportPoint(hrp.Position)end
-if not on then hideEsp(o) else
-local top=cam:WorldToViewportPoint(hrp.Position+Vector3.new(0,2.9,0))
-local bot=cam:WorldToViewportPoint(hrp.Position-Vector3.new(0,3.1,0))
-local bh=math.max(8,math.abs(bot.Y-top.Y))
-local bw=bh*.55
-local ty=math.min(top.Y,bot.Y)
-local lh=math.clamp(bh*.09,6,13)
-local lx,lw=pos.X-bw/2+7,bw-8
+local valid=c and hrp and p~=spec and not(h and h.Health<=0)
+if not valid then
+hideEsp(o,c)
+else
+syncHighlight(o,c,true)
+local bmin,bmax=getCharBounds(c,hrp)
+local corners={
+Vector3.new(bmin.X,bmin.Y,bmin.Z),Vector3.new(bmax.X,bmin.Y,bmin.Z),
+Vector3.new(bmin.X,bmax.Y,bmin.Z),Vector3.new(bmax.X,bmax.Y,bmin.Z),
+Vector3.new(bmin.X,bmin.Y,bmax.Z),Vector3.new(bmax.X,bmin.Y,bmax.Z),
+Vector3.new(bmin.X,bmax.Y,bmax.Z),Vector3.new(bmax.X,bmax.Y,bmax.Z)
+}
+local x0,y0,x1,y1=math.huge,math.huge,-math.huge,-math.huge
+local anyInFront=false
+for _,pt in ipairs(corners)do
+local sp,on=cam:WorldToViewportPoint(pt)
+if on or sp.Z>0 then anyInFront=true end
+if sp.X<x0 then x0=sp.X end
+if sp.Y<y0 then y0=sp.Y end
+if sp.X>x1 then x1=sp.X end
+if sp.Y>y1 then y1=sp.Y end
+end
+local vp=cam.ViewportSize
+local onScreen=anyInFront and x1>=0 and y1>=0 and x0<=vp.X and y0<=vp.Y
+if not onScreen then
+o.box.Visible=false
+o.hb.Visible=false
+o.nm.Visible=false
+o.ds.Visible=false
+for _,l in ipairs(o.ln)do l.Visible=false end
+else
+local bw=math.max(6,x1-x0)
+local bh=math.max(10,y1-y0)
+local cx=(x0+x1)/2
+local lh=math.clamp(bh*.085,7,12)
 local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
+local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
 if S.box then
-o.box.Position=UDim2.fromOffset(pos.X-bw/2,ty)
-o.box.Size=UDim2.fromOffset(bw,bh)
+o.box.Position=UDim2.fromOffset(math.floor(x0),math.floor(y0))
+o.box.Size=UDim2.fromOffset(math.floor(bw),math.floor(bh))
 o.box.Visible=true
 local mh=h and h.MaxHealth>0 and h.MaxHealth or 100
 local fr=math.clamp(hp/mh,0,1)
-o.hb.Position=UDim2.fromOffset(pos.X-bw/2+3,ty+3)
-o.hb.Size=UDim2.fromOffset(3,math.max(2,bh-6))
+o.hb.Position=UDim2.fromOffset(math.floor(x0+3),math.floor(y0+2))
+o.hb.Size=UDim2.fromOffset(3,math.max(2,math.floor(bh-4)))
 o.hb.F.Size=UDim2.fromScale(1,fr)
 o.hb.F.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
 o.hb.Visible=true
-local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
-putTxt(o.ds,string.format("%dм %dHP",d,math.floor(hp)),lx,ty+bh-lh-2,lw,lh)
 else
 o.box.Visible=false
 o.hb.Visible=false
-o.ds.Visible=false
 end
 if S.names then
-putTxt(o.nm,p.DisplayName,lx,ty+2,lw,lh)
+local infoTxt=string.format("%dм • %dHP",d,math.floor(hp))
+local maxTxtW=math.max(64,bw+36)
+putTxt(o.nm,p.DisplayName,cx,y0-lh-2,maxTxtW,lh)
+putTxt(o.ds,infoTxt,cx,y1+2,maxTxtW,lh)
 else
 o.nm.Visible=false
+o.ds.Visible=false
 end
 local bones=c:FindFirstChild("UpperTorso")and R15 or R6
 for i=1,14 do
@@ -334,7 +405,7 @@ local pb=bn and c:FindFirstChild(bn[2])
 if pa and pb then
 local a,ao=cam:WorldToViewportPoint(pa.Position)
 local b,bo=cam:WorldToViewportPoint(pb.Position)
-if ao and bo then
+if ao and bo and a.Z>0 and b.Z>0 then
 local dx,dy=b.X-a.X,b.Y-a.Y
 ln.Position=UDim2.fromOffset((a.X+b.X)/2,(a.Y+b.Y)/2)
 ln.Size=UDim2.fromOffset(math.sqrt(dx*dx+dy*dy),1.5)
@@ -342,6 +413,7 @@ ln.Rotation=math.deg(math.atan2(dy,dx))
 ln.Visible=true
 else ln.Visible=false end
 else ln.Visible=false end
+end
 end
 end
 end
@@ -454,7 +526,7 @@ local b,s2,l,ic=cell(ep,i+1,112,34,d[2],"dot",DOT)
 btns[d[1]]={b=b,s=s2,l=l,i=ic}
 C(b.MouseButton1Click:Connect(function()set(d[1],not S[d[1]])end))
 end
-new("TextLabel",{LayoutOrder=5,Size=UDim2.fromOffset(112,38),BackgroundTransparency=1,Text="Имя, метры и HP внутри квадрата",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},ep)
+new("TextLabel",{LayoutOrder=5,Size=UDim2.fromOffset(112,38),BackgroundTransparency=1,Text="Квадрат по размеру тела, инфо сверху/снизу",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},ep)
 local tpP,stopSpec
 do
 tpP=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.fromOffset(230,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1},gui)
@@ -743,7 +815,7 @@ if S.noclip then
 local c=plr.Character
 if c then
 for _,p in ipairs(c:GetDescendants())do
-if p:IsA("BasePart") then
+if p:IsA("BasePart")then
 if saved[p]==nil then saved[p]=p.CanCollide end
 p.CanCollide=false
 end
