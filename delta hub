@@ -332,7 +332,7 @@ local function flyStep(dt)
 
 	local vehList,vehSeen=getVehParts(r)
 	if S.cnoclip then
-		vehSolid(r)
+		vehNoclip(r)
 	else
 		vacc=vacc+dt
 		if vacc>=.25 then vacc=0 vehSolid(r) end
@@ -367,25 +367,34 @@ local function flyStep(dt)
 	if hold.u then v=v+Vector3.new(0,cfg.fly*.75,0) end
 	if hold.d then v=v-Vector3.new(0,cfg.fly*.75,0) end
 
-	local step=v*dt
-	local safeStep,hitStatic=clipMoveAgainstStatic(r,vehList,vehSeen,step)
-	if hitStatic then
-		if safeStep.Magnitude>1e-4 then
-			r.CFrame=CFrame.new(r.Position+safeStep)*cf
-		else
-			r.CFrame=CFrame.new(r.Position)*cf
-		end
-		fv.Velocity=Vector3.zero
-		r.AssemblyLinearVelocity=Vector3.zero
-		r.AssemblyAngularVelocity=Vector3.zero
-	else
+	if S.cnoclip then
 		r.CFrame=CFrame.new(r.Position)*cf
 		fv.Velocity=v
 		r.AssemblyAngularVelocity=Vector3.zero
 		if v.Magnitude<.05 then
 			r.AssemblyLinearVelocity=Vector3.zero
+		end
+	else
+		local step=v*dt
+		local safeStep,hitStatic=clipMoveAgainstStatic(r,vehList,vehSeen,step)
+		if hitStatic then
+			if safeStep.Magnitude>1e-4 then
+				r.CFrame=CFrame.new(r.Position+safeStep)*cf
+			else
+				r.CFrame=CFrame.new(r.Position)*cf
+			end
+			fv.Velocity=Vector3.zero
+			r.AssemblyLinearVelocity=Vector3.zero
+			r.AssemblyAngularVelocity=Vector3.zero
 		else
-			pushDynamicAhead(r,vehList,vehSeen,v)
+			r.CFrame=CFrame.new(r.Position)*cf
+			fv.Velocity=v
+			r.AssemblyAngularVelocity=Vector3.zero
+			if v.Magnitude<.05 then
+				r.AssemblyLinearVelocity=Vector3.zero
+			else
+				pushDynamicAhead(r,vehList,vehSeen,v)
+			end
 		end
 	end
 	fg.CFrame=cf
@@ -825,7 +834,12 @@ local function set(k,v)
 	elseif k=="sit" then applySit()
 	elseif k=="noclip" and not v then restoreNoclip()
 	elseif k=="fly" and not v then killFly()
-	elseif k=="cnoclip" and not v then restoreVeh()
+	elseif k=="cnoclip" then
+		if froot then
+			if v then vehNoclip(froot) else restoreVeh() vehSolid(froot) end
+		elseif not v then
+			restoreVeh()
+		end
 	elseif k=="esp" and not v then for _,p in ipairs(P:GetPlayers())do clr1(p) end
 	elseif k=="look" and not v then for p in pairs(beams)do clrB(p) end
 	elseif k=="invisPad" then
