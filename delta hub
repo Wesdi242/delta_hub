@@ -6,7 +6,7 @@ local old=pg:FindFirstChild("DeltaHub")
 if old then old:Destroy() end
 local cfg={speed=28,jump=75,fly=65}
 local TURN=105
-local S={names=true,skel=true,box=true,cnoclip=true}
+local S={names=true,skel=true,box=true,cnoclip=true,invisPad=false,invis=false}
 local baseSpeed,baseJump=16,50
 local conns={}
 local function C(c)conns[#conns+1]=c return c end
@@ -227,10 +227,56 @@ if h.WalkSpeed>0 and not S.speed then baseSpeed=h.WalkSpeed end
 if h.JumpPower>0 and not S.jump then baseJump=h.JumpPower end
 end
 end
+local invisBusy=false
+local function setCharTransparency(c,val)
+if not c then return end
+for _,q in ipairs(c:GetDescendants())do
+if q:IsA("BasePart")and q.Name~="HumanoidRootPart"then
+q.Transparency=val
+end
+end
+end
+local function cleanupInvisChair()
+local ch=workspace:FindFirstChild("invischair")
+if ch then ch:Destroy() end
+end
+local function applyInvis(state)
+if invisBusy then return end
+invisBusy=true
+local ok,err=pcall(function()
+local c=plr.Character
+if state then
+if c then
+local hrp=c:FindFirstChild("HumanoidRootPart")
+local torso=c:FindFirstChild("Torso")or c:FindFirstChild("UpperTorso")
+if hrp and torso then
+setCharTransparency(c,.5)
+local savedpos=hrp.CFrame
+task.wait()
+c:MoveTo(Vector3.new(-25.95,84,3537.55))
+task.wait(.15)
+cleanupInvisChair()
+local seat=new("Seat",{Name="invischair",Anchored=false,CanCollide=false,Transparency=1,Position=Vector3.new(-25.95,84,3537.55)},workspace)
+local weld=new("Weld",{Part0=seat,Part1=torso},seat)
+seat.CFrame=savedpos
+end
+end
+else
+cleanupInvisChair()
+if c then setCharTransparency(c,0) end
+end
+end)
+if not ok then
+warn("Invis error:",err)
+S.invis=false
+end
+invisBusy=false
+end
 local beams={}
 local esp={}
 local ESPC=Color3.fromRGB(255,80,95)
 local SKC=Color3.fromRGB(255,255,255)
+local FAR_DIST=950
 local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
 local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
 local function getRigScale(h)
@@ -244,6 +290,7 @@ local function clr1(p)
 local o=esp[p]
 if o then
 if o.hl then o.hl:Destroy() end
+if o.tag then o.tag:Destroy() end
 for _,e in ipairs(o.boxEdges)do e:Destroy() end
 o.hb:Destroy()
 o.nm:Destroy()
@@ -285,6 +332,13 @@ e[4].Position=UDim2.fromOffset(x1-t,y0)
 e[4].Size=UDim2.fromOffset(t,bh)
 setBoxVis(o,true)
 end
+local function mkFarTag(p)
+local bb=new("BillboardGui",{Name="DFar",AlwaysOnTop=true,MaxDistance=50000,Size=UDim2.fromOffset(120,28),StudsOffset=Vector3.new(0,3.2,0),Enabled=false},pg)
+local dot=new("Frame",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,0),Size=UDim2.fromOffset(6,6),BackgroundColor3=ESPC,BorderSizePixel=0},bb)
+round(dot,3)
+local lbl=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,7),Size=UDim2.new(1,0,0,18),TextColor3=W,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.2,Font=Enum.Font.GothamBold,TextSize=10,TextTruncate=Enum.TextTruncate.AtEnd},bb)
+return bb,lbl
+end
 local function mkEsp(p)
 local boxEdges={}
 for i=1,4 do
@@ -292,7 +346,8 @@ boxEdges[i]=new("Frame",{BackgroundColor3=ESPC,BorderSizePixel=0,Visible=false},
 end
 local hb=new("Frame",{BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.35,BorderSizePixel=0,Visible=false},espL)
 local hf=new("Frame",{Name="F",AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(80,255,120)},hb)
-local o={hl=nil,boxEdges=boxEdges,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
+local tag,tagLbl=mkFarTag(p)
+local o={hl=nil,tag=tag,tagLbl=tagLbl,boxEdges=boxEdges,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
 for i=1,14 do
 o.ln[i]=new("Frame",{AnchorPoint=Vector2.new(.5,.5),BackgroundColor3=SKC,BorderSizePixel=0,Visible=false},espL)
 end
@@ -318,6 +373,7 @@ for _,l in ipairs(o.ln)do l.Visible=false end
 end
 local function hideEsp(o,c)
 syncHighlight(o,c,false)
+if o.tag then o.tag.Enabled=false o.tag.Adornee=nil end
 hideVisualsOnly(o)
 end
 local function espStep()
@@ -331,6 +387,7 @@ local vp=cam.ViewportSize
 if vp.X<=0 or vp.Y<=0 then return end
 local mc=plr.Character
 local me=mc and mc:FindFirstChild("HumanoidRootPart")
+local origin=me and me.Position or cam.CFrame.Position
 for _,p in ipairs(P:GetPlayers())do
 if p~=plr then
 local o=esp[p]or mkEsp(p)
@@ -341,7 +398,19 @@ local valid=c and hrp and p~=spec and not(h and h.Health<=0)
 if not valid then
 hideEsp(o,c)
 else
-syncHighlight(o,c,true)
+local d=math.floor((hrp.Position-origin).Magnitude)
+local isFar=d>FAR_DIST
+syncHighlight(o,c,not isFar)
+if o.tag then
+if isFar and S.names then
+o.tag.Adornee=hrp
+o.tag.Enabled=true
+o.tagLbl.Text=string.format("%s (%dм)",p.DisplayName,d)
+else
+o.tag.Enabled=false
+o.tag.Adornee=nil
+end
+end
 local rootPos,on=cam:WorldToViewportPoint(hrp.Position)
 if not on or rootPos.Z<=0 then
 hideVisualsOnly(o)
@@ -362,7 +431,6 @@ local rbw=math.max(6,rx1-rx0)
 local rbh=math.max(10,ry1-ry0)
 local lh=math.clamp(rbh*.085,7,12)
 local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
-local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
 if S.box then
 drawBoxEdges(o,rx0,ry0,rx1,ry1,rbw,rbh)
 local mh=h and h.MaxHealth>0 and h.MaxHealth or 100
@@ -430,6 +498,63 @@ end
 b.Size=Vector3.new(.12,.12,len)
 b.CFrame=CFrame.lookAt(a,e)*CFrame.new(0,0,-len/2)
 end
+local qb=new("Frame",{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),Position=UDim2.fromOffset(12,60),BackgroundTransparency=1},gui)
+new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},qb)
+local handle=new("TextButton",{LayoutOrder=0,Size=UDim2.fromOffset(46,46),Text="",AutoButtonColor=false,BackgroundColor3=ACC},qb)
+round(handle,23)
+stroke(handle,W,1.5).Transparency=.6
+icon(handle,"logo",W,.6)
+local holder=new("Frame",{LayoutOrder=1,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},qb)
+new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},holder)
+local row=new("Frame",{LayoutOrder=0,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},holder)
+new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},row)
+local grid=new("Frame",{LayoutOrder=1,Size=UDim2.fromOffset(348,234),BackgroundTransparency=1},holder)
+new("UIGridLayout",{CellSize=UDim2.fromOffset(112,34),CellPadding=UDim2.fromOffset(6,6),FillDirectionMaxCells=3,SortOrder=Enum.SortOrder.LayoutOrder},grid)
+
+local invBtn=new("TextButton",{Size=UDim2.fromOffset(96,42),Position=UDim2.fromOffset(372,102),BackgroundColor3=OFF,BackgroundTransparency=.1,Text="Невидимка",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=OFFTX,AutoButtonColor=false,Visible=false,ZIndex=8},gui)
+round(invBtn,12)
+local invStroke=stroke(invBtn,OFFST,1.5)
+local function paintInvBtn()
+if S.invis then
+invBtn.BackgroundColor3=ACC
+invBtn.TextColor3=W
+invBtn.Text="Невидим: ВКЛ"
+invStroke.Color=ACC2
+else
+invBtn.BackgroundColor3=OFF
+invBtn.TextColor3=OFFTX
+invBtn.Text="Невидимка"
+invStroke.Color=OFFST
+end
+end
+do
+local idrag,imoved,id0,ip0=false,false,nil,nil
+C(invBtn.InputBegan:Connect(function(i)
+if ptr(i) then idrag=true imoved=false id0=i.Position ip0=invBtn.AbsolutePosition end
+end))
+C(invBtn.InputChanged:Connect(function(i)
+if idrag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
+local d=i.Position-id0
+if d.Magnitude>6 then imoved=true end
+if imoved then
+local vp=gui.AbsoluteSize
+local sz=invBtn.AbsoluteSize
+invBtn.Position=UDim2.fromOffset(math.clamp(ip0.X+d.X,0,math.max(0,vp.X-sz.X)),math.clamp(ip0.Y+d.Y,0,math.max(0,vp.Y-sz.Y)))
+end
+end
+end))
+C(invBtn.InputEnded:Connect(function(i)
+if ptr(i) and idrag then
+idrag=false
+if not imoved then
+S.invis=not S.invis
+paintInvBtn()
+task.spawn(applyInvis,S.invis)
+end
+end
+end))
+end
+
 local btns={}
 local tabcur,setTab
 local function paint()
@@ -442,6 +567,8 @@ b.l.TextColor3=on and W or OFFTX
 b.i(on and W or DOT)
 b.s.Color=on and ACC2 or OFFST
 end
+invBtn.Visible=S.invisPad and not editing
+paintInvBtn()
 end
 local function set(k,v)
 capture()
@@ -454,21 +581,15 @@ elseif k=="fly" and not v then killFly()
 elseif k=="cnoclip" and not v then restoreVeh()
 elseif k=="esp" and not v then for _,p in ipairs(P:GetPlayers())do clr1(p) end
 elseif k=="look" and not v then for p in pairs(beams)do clrB(p) end
+elseif k=="invisPad" then
+if not v and S.invis then
+S.invis=false
+task.spawn(applyInvis,false)
+end
 end
 paint()
 end
-local qb=new("Frame",{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),Position=UDim2.fromOffset(12,60),BackgroundTransparency=1},gui)
-new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},qb)
-local handle=new("TextButton",{LayoutOrder=0,Size=UDim2.fromOffset(46,46),Text="",AutoButtonColor=false,BackgroundColor3=ACC},qb)
-round(handle,23)
-stroke(handle,W,1.5).Transparency=.6
-icon(handle,"logo",W,.6)
-local holder=new("Frame",{LayoutOrder=1,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},qb)
-new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},holder)
-local row=new("Frame",{LayoutOrder=0,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},holder)
-new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},row)
-local grid=new("Frame",{LayoutOrder=1,Size=UDim2.fromOffset(348,194),BackgroundTransparency=1},holder)
-new("UIGridLayout",{CellSize=UDim2.fromOffset(112,34),CellPadding=UDim2.fromOffset(6,6),FillDirectionMaxCells=3,SortOrder=Enum.SortOrder.LayoutOrder},grid)
+paint()
 local function cell(parent,order,w,h,txt,ik,ic)
 local b=new("TextButton",{LayoutOrder=order,Size=UDim2.fromOffset(w,h),Text="",AutoButtonColor=false,BackgroundColor3=OFF,BackgroundTransparency=.1},parent)
 round(b,10)
@@ -478,7 +599,7 @@ local setc=icon(bx,ik,ic,1)
 local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,30,0,0),Size=UDim2.new(1,-34,1,0),Text=txt,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},b)
 return b,s,l,setc
 end
-local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","Подсветка","esp"},{"look","Взгляд"},{"cnoclip","Car NoClip"},{"tp","Телепорт","tp"}}
+local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","Подсветка","esp"},{"look","Взгляд"},{"cnoclip","Car NoClip"},{"tp","Телепорт","tp"},{"invisPad","Невидимость"}}
 for i,d in ipairs(defs)do
 local b,s,l,ic=cell(grid,i,112,34,d[2],"dot",DOT)
 btns[d[1]]={b=b,s=s,l=l,i=ic,tab=d[3]}
@@ -486,6 +607,7 @@ C(b.MouseButton1Click:Connect(function()
 if d[3]then setTab(d[3])else set(d[1],not S[d[1]])end
 end))
 end
+paint()
 local function val(order,label,key,lo,hi)
 local c=new("Frame",{LayoutOrder=order,BackgroundColor3=OFF,BackgroundTransparency=.1},grid)
 round(c,10)
@@ -675,13 +797,15 @@ stopSpec()
 end))
 C(closeB.MouseButton1Click:Connect(function()
 local ws,wj,wsit=S.speed,S.jump,S.sit
-S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look=false,false,false,false,false,false,false
+S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis=false,false,false,false,false,false,false,false,false
 if ws then applySpeed() end
 if wj then applyJump() end
 if wsit then applySit() end
 restoreNoclip()
 killFly()
 stopSpec()
+cleanupInvisChair()
+if plr.Character then setCharTransparency(plr.Character,0) end
 for _,p in ipairs(P:GetPlayers())do clr1(p) end
 for p in pairs(beams)do clrB(p) end
 for _,c in ipairs(conns)do c:Disconnect() end
@@ -742,6 +866,7 @@ for _,p in pairs(pbtn)do p.held(false)end
 for k in pairs(hold)do hold[k]=false end
 editing=true
 qb.Visible=false
+invBtn.Visible=false
 ed.Visible=true
 top.Visible=true
 pad.Visible=true
@@ -752,6 +877,7 @@ dragB=nil
 ed.Visible=false
 top.Visible=false
 qb.Visible=true
+invBtn.Visible=S.invisPad
 saveLayout()
 ctl(true)
 end
@@ -821,6 +947,11 @@ C(plr.CharacterAdded:Connect(function(c)
 c:WaitForChild("Humanoid")
 task.wait(.1)
 table.clear(saved)
+cleanupInvisChair()
+if S.invis then
+S.invis=false
+paintInvBtn()
+end
 local h=hum()
 if h then
 baseSpeed=h.WalkSpeed
