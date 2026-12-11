@@ -1,4 +1,4 @@
-local P,RS,UIS,TS=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService"),game:GetService("TextService")
+local P,RS,UIS=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService")
 local HS=game:GetService("HttpService")
 local plr=P.LocalPlayer
 local pg=plr:WaitForChild("PlayerGui")
@@ -13,7 +13,6 @@ local S={
 }
 local baseSpeed,baseJump=16,50
 local conns={}
-local closed=false
 local function C(c)conns[#conns+1]=c return c end
 local function hum()local c=plr.Character return c and c:FindFirstChildOfClass("Humanoid")end
 local function new(cls,props,parent)
@@ -24,7 +23,7 @@ local function new(cls,props,parent)
 end
 local function round(o,r)new("UICorner",{CornerRadius=UDim.new(0,r)},o)end
 local function stroke(o,c,t)return new("UIStroke",{Color=c,Thickness=t or 1.2},o)end
-local function ptr(i)return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType.Touch end
+local function ptr(i)return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch end
 local W=Color3.fromRGB(255,255,255)
 local OFF=Color3.fromRGB(25,28,38)
 local OFFTX=Color3.fromRGB(190,198,220)
@@ -71,6 +70,7 @@ local function icon(p,kind,col,sc)
 	end
 	return function(c)for _,q in ipairs(parts)do q.BackgroundColor3=c end end
 end
+
 local gui=new("ScreenGui",{Name="DeltaHub",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=999999,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},pg)
 local espL=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Active=false,ZIndex=1},gui)
 local pad=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,ZIndex=5},gui)
@@ -113,11 +113,21 @@ local function padBtn(key,kind,txt,pos,sz,turn)
 	if type(l)=="table"and tonumber(l[1])and tonumber(l[2])then place(key,math.clamp(l[1],0,1),math.clamp(l[2],0,1))end
 	C(b.InputBegan:Connect(function(i)
 		if ptr(i)then
-			if editing then dragB=key dd0=i.Position dp0=b.AbsolutePosition-pad.AbsolutePosition
-			else held(true)end
+			if editing then
+				dragB=key
+				dd0=i.Position
+				dp0=b.AbsolutePosition-pad.AbsolutePosition
+			else
+				held(true)
+			end
 		end
 	end))
-	C(b.InputEnded:Connect(function(i)if ptr(i)then held(false)end end))
+	C(b.InputEnded:Connect(function(i)
+		if ptr(i)then held(false) end
+	end))
+	C(b.MouseLeave:Connect(function()
+		if not UIS.TouchEnabled and hold[key] then held(false) end
+	end))
 end
 padBtn("left","left",nil,UDim2.new(0,34,1,-126),92,true)
 padBtn("right","right",nil,UDim2.new(0,140,1,-126),92,true)
@@ -127,14 +137,13 @@ padBtn("u","up2","ВВЕРХ",UDim2.new(1,-106,1,-192),72)
 padBtn("d","down2","ВНИЗ",UDim2.new(1,-106,1,-106),72)
 padBtn("zi","plus","БЛИЖЕ",UDim2.new(0,34,1,-216),72)
 padBtn("zo","minus","ДАЛЬШЕ",UDim2.new(0,128,1,-216),72)
+
 local fv,fg,froot,yaw,lastCF,camOn
 local spec
-local zm,vacc=1.25,0
+local zm,vacc=1.2,0
 local vsaved={}
 local function restoreVeh()
-	for p,v in pairs(vsaved)do
-		if p and p.Parent and p:IsDescendantOf(workspace)then p.CanCollide=v end
-	end
+	for p,v in pairs(vsaved)do if p and p.Parent then p.CanCollide=v end end
 	table.clear(vsaved)
 end
 local function vehNoclip(r)
@@ -155,13 +164,16 @@ local function killFly()
 	froot=nil
 	lastCF=nil
 	pad.Visible=editing
+	for _,p in pairs(pbtn)do p.held(false) end
 	for k in pairs(hold)do hold[k]=false end
-	camOn=false
-	local cam=workspace.CurrentCamera
-	if cam then
-		cam.CameraType=Enum.CameraType.Custom
-		local h=spec and spec.Character and spec.Character:FindFirstChildOfClass("Humanoid") or hum()
-		if h then cam.CameraSubject=h end
+	if camOn then
+		camOn=false
+		local cam=workspace.CurrentCamera
+		if cam then
+			cam.CameraType=Enum.CameraType.Custom
+			local h=hum()
+			if h then cam.CameraSubject=h end
+		end
 	end
 end
 local function flyStep(dt)
@@ -181,22 +193,20 @@ local function flyStep(dt)
 		local _,y=r.CFrame:ToEulerAnglesYXZ()
 		yaw=y
 		lastCF=nil
-		fv=new("BodyVelocity",{MaxForce=Vector3.new(1e7,1e7,1e7),P=18000,Velocity=Vector3.zero},r)
-		fg=new("BodyGyro",{MaxTorque=Vector3.new(1e7,1e7,1e7),P=28000,D=900},r)
+		fv=new("BodyVelocity",{MaxForce=Vector3.new(1e8,1e8,1e8),P=25000,Velocity=Vector3.zero},r)
+		fg=new("BodyGyro",{MaxTorque=Vector3.new(1e8,1e8,1e8),P=35000,D=800},r)
 		if S.cnoclip then vehNoclip(r) end
 	end
-	if r.Anchored then r.Anchored=false end
+	r.Anchored=false
 	if S.cnoclip then
 		vacc=vacc+dt
 		if vacc>=.25 then vacc=0 vehNoclip(r) end
 	end
-
 	local t=(hold.left and 1 or 0)-(hold.right and 1 or 0)
 	yaw=yaw+math.rad(t*TURN*dt)
 	local cf=CFrame.fromEulerAnglesYXZ(0,yaw,0)
 	local fwd=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
 	if fwd.Magnitude>1e-4 then fwd=fwd.Unit else fwd=Vector3.zAxis end
-
 	local v=Vector3.zero
 	if hold.f then v=v+fwd*cfg.fly end
 	if hold.b then v=v-fwd*cfg.fly end
@@ -205,39 +215,23 @@ local function flyStep(dt)
 	fv.Velocity=v
 	fg.CFrame=cf
 	r.AssemblyAngularVelocity=Vector3.zero
-	if v.Magnitude<.05 then
-		local lv=r.AssemblyLinearVelocity
-		r.AssemblyLinearVelocity=Vector3.new(lv.X*.65,lv.Y*.65,lv.Z*.65)
-	end
-
+	if v.Magnitude<.05 then r.AssemblyLinearVelocity=Vector3.zero end
 	local z=(hold.zo and 1 or 0)-(hold.zi and 1 or 0)
-	if z~=0 then
-		zm=math.clamp(zm*math.exp(z*dt*1.4),.45,6)
-	end
-
+	if z~=0 then zm=math.clamp(zm*math.exp(z*dt*1.4),.35,6) end
 	local cam=workspace.CurrentCamera
 	if cam and not spec then
-		if cam.CameraType~=Enum.CameraType.Scriptable then
-			cam.CameraType=Enum.CameraType.Scriptable
-		end
+		cam.CameraType=Enum.CameraType.Scriptable
 		camOn=true
 		local p=r.Position
-		local backDist=18*zm
-		local upDist=7.5*zm
-		local want=CFrame.lookAt(
-			p - fwd*backDist + Vector3.new(0,upDist,0),
-			p + fwd*9 + Vector3.new(0,2.5,0)
-		)
-		local alpha=1-math.exp(-math.min(dt,0.1)*14)
-		lastCF=lastCF and lastCF:Lerp(want,alpha) or want
+		local want=CFrame.lookAt(p-fwd*18*zm+Vector3.new(0,7*zm,0),p+fwd*8+Vector3.new(0,2,0))
+		lastCF=lastCF and lastCF:Lerp(want,math.clamp(dt*14,0,1))or want
 		cam.CFrame=lastCF
 	end
 end
+
 local saved={}
 local function restoreNoclip()
-	for p,v in pairs(saved)do
-		if p and p.Parent and p:IsDescendantOf(workspace)then p.CanCollide=v end
-	end
+	for p,v in pairs(saved)do if p and p.Parent then p.CanCollide=v end end
 	table.clear(saved)
 end
 local function enforceSpeed(h)
@@ -273,16 +267,15 @@ local function bindSpeedWatch(h)
 		speedWatchConn:Disconnect()
 		speedWatchConn=nil
 	end
-	if not h or closed then return end
+	if not h then return end
 	speedWatchConn=h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-		if not closed and(S.speed or S.slow)then
+		if S.speed or S.slow then
 			enforceSpeed(h)
 		end
 	end)
 end
+
 local invisBusy=false
-local myInvisChair
-local savedInvisCFrame
 local function setCharTransparency(c,val)
 	if not c then return end
 	for _,q in ipairs(c:GetDescendants())do
@@ -292,13 +285,11 @@ local function setCharTransparency(c,val)
 	end
 end
 local function cleanupInvisChair()
-	if myInvisChair then
-		if myInvisChair.Parent then myInvisChair:Destroy() end
-		myInvisChair=nil
-	end
+	local ch=workspace:FindFirstChild("invischair")
+	if ch then ch:Destroy() end
 end
 local function applyInvis(state)
-	if invisBusy or closed then return end
+	if invisBusy then return end
 	invisBusy=true
 	local ok,err=pcall(function()
 		local c=plr.Character
@@ -307,38 +298,20 @@ local function applyInvis(state)
 				local hrp=c:FindFirstChild("HumanoidRootPart")
 				local torso=c:FindFirstChild("Torso")or c:FindFirstChild("UpperTorso")
 				if hrp and torso then
-					savedInvisCFrame=hrp.CFrame
 					setCharTransparency(c,.5)
-					local anchorPos=Vector3.new(-25.95,84,3537.55)
-					c:PivotTo(CFrame.new(anchorPos))
-					task.wait(.05)
-					if closed or plr.Character~=c or not S.invis then return end
+					local savedpos=hrp.CFrame
+					task.wait()
+					c:MoveTo(Vector3.new(-25.95,84,3537.55))
+					task.wait(.15)
 					cleanupInvisChair()
-					local seat=new("Seat",{
-						Name="invischair",
-						Anchored=false,
-						CanCollide=false,
-						Transparency=1,
-						Position=anchorPos
-					},workspace)
-					myInvisChair=seat
+					local seat=new("Seat",{Name="invischair",Anchored=false,CanCollide=false,Transparency=1,Position=Vector3.new(-25.95,84,3537.55)},workspace)
 					new("Weld",{Part0=seat,Part1=torso},seat)
-					seat.CFrame=savedInvisCFrame
+					seat.CFrame=savedpos
 				end
 			end
 		else
 			cleanupInvisChair()
-			if c then
-				setCharTransparency(c,0)
-				if savedInvisCFrame then
-					local hrp=c:FindFirstChild("HumanoidRootPart")
-					local h=c:FindFirstChildOfClass("Humanoid")
-					if hrp and(not h or h.Health>0)then
-						c:PivotTo(savedInvisCFrame)
-					end
-				end
-			end
-			savedInvisCFrame=nil
+			if c then setCharTransparency(c,0) end
 		end
 	end)
 	if not ok then
@@ -347,6 +320,7 @@ local function applyInvis(state)
 	end
 	invisBusy=false
 end
+
 local beams={}
 local esp={}
 local ESPC=Color3.fromRGB(255,80,95)
@@ -354,15 +328,10 @@ local SKC=Color3.fromRGB(255,255,255)
 local FAR_DIST=950
 local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
 local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
-local scaleCache={}
-local function getRigScale(c,h)
-	if not c or not h then return 1 end
-	local cached=scaleCache[c]
-	if cached then return cached end
-	local ok,sc=pcall(function()return h:GetScale()end)
-	if ok and type(sc)=="number"and sc>0 then
-		scaleCache[c]=sc
-		return sc
+local function getRigScale(h)
+	if h then
+		local ok,sc=pcall(function()return h:GetScale()end)
+		if ok and type(sc)=="number"and sc>0 then return sc end
 	end
 	return 1
 end
@@ -385,28 +354,10 @@ end
 local function mkTxt(col)
 	return new("TextLabel",{BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.25,Font=Enum.Font.GothamBold,TextSize=11,TextTruncate=Enum.TextTruncate.AtEnd,Visible=false},espL)
 end
-local txtWidthCache={}
-local function measureTextW(txt,sz)
-	local key=txt.."|"..tostring(sz)
-	local hit=txtWidthCache[key]
-	if hit then return hit end
-	local w
-	local ok,bounds=pcall(function()
-		return TS:GetTextBoundsAsync(txt,Enum.Font.GothamBold,sz,Vector2.new(2000,sz*2))
-	end)
-	if ok and bounds and bounds.X>0 then
-		w=math.ceil(bounds.X)+4
-	else
-		local len=utf8.len(txt)or #txt
-		w=math.ceil(len*sz*.72)+4
-	end
-	txtWidthCache[key]=w
-	return w
-end
 local function putTxt(l,txt,cx,y,maxW,h)
 	if h<6 or maxW<10 then l.Visible=false return end
 	local sz=math.clamp(math.floor(h),7,12)
-	local approxW=math.max(18,measureTextW(txt,sz))
+	local approxW=math.max(18,math.ceil((utf8.len(txt)or #txt)*sz*.68)+4)
 	local w=math.min(maxW,approxW)
 	l.Text=txt
 	l.TextSize=sz
@@ -453,14 +404,11 @@ local function mkEsp(p)
 	return o
 end
 local function syncHighlight(o,c,active)
-	if o.hl and not o.hl.Parent then
-		o.hl=nil
-	end
-	if not active or not c or not c.Parent then
+	if not active or not c then
 		if o.hl then o.hl:Destroy() o.hl=nil end
 		return
 	end
-	if not o.hl or o.hl.Adornee~=c or o.hl.Parent~=c then
+	if not o.hl or not o.hl.Parent or o.hl.Adornee~=c then
 		if o.hl then o.hl:Destroy() end
 		o.hl=new("Highlight",{Name="DHL",FillColor=ESPC,OutlineColor=Color3.fromRGB(255,235,240),FillTransparency=.58,OutlineTransparency=.08,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,Adornee=c},c)
 	end
@@ -495,7 +443,7 @@ local function espStep()
 			local c=p.Character
 			local hrp=c and c:FindFirstChild("HumanoidRootPart")
 			local h=c and c:FindFirstChildOfClass("Humanoid")
-			local valid=c and c.Parent and hrp and p~=spec and not(h and h.Health<=0)
+			local valid=c and hrp and p~=spec and not(h and h.Health<=0)
 			if not valid then
 				hideEsp(o,c)
 			else
@@ -516,7 +464,7 @@ local function espStep()
 				if not on or rootPos.Z<=0 then
 					hideVisualsOnly(o)
 				else
-					local sc=getRigScale(c,h)
+					local sc=getRigScale(h)
 					local head=c:FindFirstChild("Head")
 					local topWorld=head and (head.Position+Vector3.new(0,head.Size.Y*.65,0))or (hrp.Position+Vector3.new(0,2.7*sc,0))
 					local botWorld=hrp.Position-Vector3.new(0,3.0*sc,0)
@@ -599,13 +547,14 @@ local function lookOne(p,c,hrp)
 	b.Size=Vector3.new(.12,.12,len)
 	b.CFrame=CFrame.lookAt(a,e)*CFrame.new(0,0,-len/2)
 end
-local qb=new("Frame",{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),Position=UDim2.fromOffset(12,60),BackgroundTransparency=1},gui)
+
+local qb=new("Frame",{AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),Position=UDim2.fromOffset(12,60),BackgroundTransparency=1,ZIndex=6},gui)
 new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},qb)
-local handle=new("TextButton",{LayoutOrder=0,Size=UDim2.fromOffset(46,46),Text="",AutoButtonColor=false,BackgroundColor3=ACC},qb)
+local handle=new("TextButton",{LayoutOrder=0,Size=UDim2.fromOffset(46,46),Text="",AutoButtonColor=false,BackgroundColor3=ACC,ZIndex=6},qb)
 round(handle,23)
 stroke(handle,W,1.5).Transparency=.6
 icon(handle,"logo",W,.6)
-local holder=new("Frame",{LayoutOrder=1,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},qb)
+local holder=new("Frame",{LayoutOrder=1,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1,ZIndex=6},qb)
 new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},holder)
 local row=new("Frame",{LayoutOrder=0,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},holder)
 new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},row)
@@ -641,7 +590,7 @@ do
 	C(UIS.InputChanged:Connect(function(i)
 		if idrag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
 			local d=i.Position-id0
-			if d.Magnitude>8 then imoved=true end
+			if d.Magnitude>10 then imoved=true end
 			if imoved then
 				local vp=gui.AbsoluteSize
 				local sz=invBtn.AbsoluteSize
@@ -737,7 +686,8 @@ end
 val(13,"Скор.","speed",1,250)
 val(14,"Прыж.","jump",1,350)
 val(15,"Полёт","fly",10,350)
-local ep=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1},gui)
+
+local ep=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1,ZIndex=6},gui)
 round(ep,12)
 stroke(ep,OFFST)
 new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},ep)
@@ -754,9 +704,10 @@ for i,d in ipairs({{"box","Квадрат"},{"names","Имя"},{"skel","Скел
 	C(b.MouseButton1Click:Connect(function()set(d[1],not S[d[1]])end))
 end
 new("TextLabel",{LayoutOrder=5,Size=UDim2.fromOffset(112,38),BackgroundTransparency=1,Text="Квадрат по размеру тела, инфо сверху/снизу",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},ep)
+
 local tpP,stopSpec
 do
-	tpP=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.fromOffset(230,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1},gui)
+	tpP=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.fromOffset(230,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1,ZIndex=6},gui)
 	round(tpP,12)
 	stroke(tpP,OFFST)
 	new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},tpP)
@@ -817,10 +768,7 @@ do
 		spec=nil
 		local cam=workspace.CurrentCamera
 		local h=hum()
-		if cam then
-			cam.CameraType=Enum.CameraType.Custom
-			if h then cam.CameraSubject=h end
-		end
+		if cam and h then cam.CameraSubject=h end
 		updSpec()
 	end
 	C(tpB.MouseButton1Click:Connect(function()
@@ -864,10 +812,10 @@ do
 		end
 	end))
 	C(RS.RenderStepped:Connect(function()
-		if not spec or closed then return end
+		if not spec then return end
 		local cam=workspace.CurrentCamera
 		local th=spec.Character and spec.Character:FindFirstChildOfClass("Humanoid")
-		if cam and th and not camOn then
+		if cam and th then
 			if cam.CameraType~=Enum.CameraType.Custom then cam.CameraType=Enum.CameraType.Custom end
 			if cam.CameraSubject~=th then cam.CameraSubject=th end
 		end
@@ -890,7 +838,6 @@ do
 end
 local panels={esp=ep,tp=tpP}
 C(RS.RenderStepped:Connect(function()
-	if closed then return end
 	local show=qb.Visible and holder.Visible and grid.Visible
 	local vp=gui.AbsoluteSize
 	for n,f in pairs(panels)do
@@ -923,9 +870,8 @@ local function ctl(on)
 	end)
 end
 C(closeB.MouseButton1Click:Connect(function()
-	closed=true
 	local ws,wj,wsit=S.speed,S.jump,S.sit
-	for k in pairs(S)do S[k]=false end
+	S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false
 	if editing then
 		editing=false
 		dragB=nil
@@ -942,14 +888,10 @@ C(closeB.MouseButton1Click:Connect(function()
 	killFly()
 	stopSpec()
 	cleanupInvisChair()
-	savedInvisCFrame=nil
 	if plr.Character then setCharTransparency(plr.Character,0) end
 	for _,p in ipairs(P:GetPlayers())do clr1(p) end
 	for p in pairs(beams)do clrB(p) end
-	table.clear(scaleCache)
-	table.clear(txtWidthCache)
 	for _,c in ipairs(conns)do c:Disconnect() end
-	table.clear(conns)
 	gui:Destroy()
 end))
 local setB=cell(row,1,108,36,"Настройки","dot",ACC2)
@@ -991,7 +933,7 @@ round(xB,24)
 stroke(xB,W,1.5).Transparency=.5
 icon(xB,"close",W,.55)
 local function setEditor(on)
-	if closed or on==editing then return end
+	if on==editing then return end
 	if on then
 		for _,p in pairs(pbtn)do p.held(false)end
 		for k in pairs(hold)do hold[k]=false end
@@ -1031,14 +973,20 @@ C(UIS.InputChanged:Connect(function(i)
 	end
 end))
 C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
+
 local drag,moved,d0,p0=false,false,nil,nil
 C(handle.InputBegan:Connect(function(i)
-	if ptr(i)then drag=true moved=false d0=i.Position p0=qb.AbsolutePosition end
+	if ptr(i)then
+		drag=true
+		moved=false
+		d0=i.Position
+		p0=qb.AbsolutePosition
+	end
 end))
 C(UIS.InputChanged:Connect(function(i)
 	if drag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
 		local d=i.Position-d0
-		if d.Magnitude>6 then moved=true end
+		if d.Magnitude>10 then moved=true end
 		if moved then
 			local vp=gui.AbsoluteSize
 			qb.Position=UDim2.fromOffset(math.clamp(p0.X+d.X,0,math.max(0,vp.X-46)),math.clamp(p0.Y+d.Y,0,math.max(0,vp.Y-46)))
@@ -1053,46 +1001,37 @@ C(UIS.InputEnded:Connect(function(i)
 		end
 	end
 end))
+
 C(UIS.JumpRequest:Connect(function()
-	if not closed and S.inf then
+	if S.inf then
 		local h=hum()
 		if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
 	end
 end))
 C(RS.Stepped:Connect(function()
-	if closed or not S.noclip then return end
-	local c=plr.Character
-	if c then
-		for k,v in pairs(saved)do
-			if not k or not k.Parent or not k:IsDescendantOf(workspace)then
-				saved[k]=nil
-			end
-		end
-		for _,p in ipairs(c:GetDescendants())do
-			if p:IsA("BasePart")then
-				if saved[p]==nil then saved[p]=p.CanCollide end
-				p.CanCollide=false
+	if S.noclip then
+		local c=plr.Character
+		if c then
+			for _,p in ipairs(c:GetDescendants())do
+				if p:IsA("BasePart")then
+					if saved[p]==nil then saved[p]=p.CanCollide end
+					p.CanCollide=false
+				end
 			end
 		end
 	end
 end))
-C(P.PlayerRemoving:Connect(function(p)
-	clrB(p)
-	clr1(p)
-	if p.Character then scaleCache[p.Character]=nil end
-end))
+C(P.PlayerRemoving:Connect(function(p)clrB(p)clr1(p)end))
 C(RS.RenderStepped:Connect(espStep))
 C(plr.CharacterAdded:Connect(function(c)
-	if closed then return end
+	local h=c:WaitForChild("Humanoid")
+	task.wait(.1)
 	table.clear(saved)
 	cleanupInvisChair()
-	savedInvisCFrame=nil
 	if S.invis then
 		S.invis=false
 		paintInvBtn()
 	end
-	local h=c:WaitForChild("Humanoid")
-	if closed or plr.Character~=c then return end
 	if h then
 		if h.WalkSpeed>0 and not S.speed and not S.slow then baseSpeed=h.WalkSpeed end
 		if h.JumpPower>0 and not S.jump then baseJump=h.JumpPower end
@@ -1103,7 +1042,6 @@ C(plr.CharacterAdded:Connect(function(c)
 	if S.sit then applySit() end
 end))
 C(RS.Heartbeat:Connect(function(dt)
-	if closed then return end
 	local h=hum()
 	if h then
 		if S.speed or S.slow then
