@@ -233,31 +233,12 @@ local ESPC=Color3.fromRGB(255,80,95)
 local SKC=Color3.fromRGB(255,255,255)
 local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
 local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
-local function getStableRigBox(c,hrp,h)
-local rigScale=1
+local function getRigScale(h)
 if h then
 local ok,sc=pcall(function()return h:GetScale()end)
-if ok and type(sc)=="number"and sc>0 then rigScale=sc end
+if ok and type(sc)=="number"and sc>0 then return sc end
 end
-local torso=c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or hrp
-local rootCF=torso.CFrame
-local pos=rootCF.Position
-local halfW=1.15*rigScale
-local halfD=.75*rigScale
-local topY=pos.Y+2.55*rigScale
-local botY=pos.Y-2.85*rigScale
-local head=c:FindFirstChild("Head")
-if head then
-local hTop=head.Position.Y+head.Size.Y*.55
-if hTop>topY then topY=hTop end
-end
-local minX,maxX,minZ,maxZ=pos.X-halfW,pos.X+halfW,pos.Z-halfD,pos.Z+halfD
-return {
-Vector3.new(minX,botY,minZ),Vector3.new(maxX,botY,minZ),
-Vector3.new(minX,topY,minZ),Vector3.new(maxX,topY,minZ),
-Vector3.new(minX,botY,maxZ),Vector3.new(maxX,botY,maxZ),
-Vector3.new(minX,topY,maxZ),Vector3.new(maxX,topY,maxZ)
-}
+return 1
 end
 local function clr1(p)
 local o=esp[p]
@@ -280,7 +261,7 @@ end
 local function putTxt(l,txt,cx,y,maxW,h)
 if h<6 or maxW<10 then l.Visible=false return end
 local sz=math.clamp(math.floor(h),7,12)
-local approxW=math.max(16,math.ceil((utf8.len(txt)or #txt)*sz*.58)+4)
+local approxW=math.max(18,math.ceil((utf8.len(txt)or #txt)*sz*.58)+4)
 local w=math.min(maxW,approxW)
 l.Text=txt
 l.TextSize=sz
@@ -361,31 +342,24 @@ if not valid then
 hideEsp(o,c)
 else
 syncHighlight(o,c,true)
-local corners=getStableRigBox(c,hrp,h)
-local x0,y0,x1,y1=math.huge,math.huge,-math.huge,-math.huge
-local allInFront=true
-for _,pt in ipairs(corners)do
-local sp,on=cam:WorldToViewportPoint(pt)
-if sp.Z<=0 or not on then
-allInFront=false
-end
-if sp.X<x0 then x0=sp.X end
-if sp.Y<y0 then y0=sp.Y end
-if sp.X>x1 then x1=sp.X end
-if sp.Y>y1 then y1=sp.Y end
-end
-local bw=x1-x0
-local bh=y1-y0
-local saneSize=bw>=4 and bh>=8 and bw<=vp.X*1.5 and bh<=vp.Y*1.5
-local onScreen=allInFront and saneSize and x1>=0 and y1>=0 and x0<=vp.X and y0<=vp.Y
-if not onScreen then
+local rootPos,on=cam:WorldToViewportPoint(hrp.Position)
+if not on or rootPos.Z<=0 then
 hideVisualsOnly(o)
 else
-local rx0,ry0=math.floor(x0),math.floor(y0)
-local rx1,ry1=math.ceil(x1),math.ceil(y1)
-local rbw=math.max(4,rx1-rx0)
-local rbh=math.max(8,ry1-ry0)
-local cx=(rx0+rx1)/2
+local sc=getRigScale(h)
+local head=c:FindFirstChild("Head")
+local topWorld=head and (head.Position+Vector3.new(0,head.Size.Y*.65,0))or (hrp.Position+Vector3.new(0,2.7*sc,0))
+local botWorld=hrp.Position-Vector3.new(0,3.0*sc,0)
+local topSp=cam:WorldToViewportPoint(topWorld)
+local botSp=cam:WorldToViewportPoint(botWorld)
+local bh=math.clamp(math.abs(botSp.Y-topSp.Y),10,vp.Y*1.2)
+local bw=math.clamp(bh*.56,6,vp.X*.9)
+local cx=rootPos.X
+local cy=(topSp.Y+botSp.Y)*.5
+local rx0,ry0=math.floor(cx-bw*.5),math.floor(cy-bh*.5)
+local rx1,ry1=math.ceil(cx+bw*.5),math.ceil(cy+bh*.5)
+local rbw=math.max(6,rx1-rx0)
+local rbh=math.max(10,ry1-ry0)
 local lh=math.clamp(rbh*.085,7,12)
 local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
 local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
