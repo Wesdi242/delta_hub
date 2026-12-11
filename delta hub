@@ -211,7 +211,18 @@ local function restoreNoclip()
 for p,v in pairs(saved)do if p.Parent then p.CanCollide=v end end
 table.clear(saved)
 end
-local function applySpeed()local h=hum()if h then h.WalkSpeed=S.speed and cfg.speed or baseSpeed end end
+local function enforceSpeed(h)
+h=h or hum()
+if not h then return end
+if S.speed or S.slow then
+if h.WalkSpeed~=cfg.speed then
+h.WalkSpeed=cfg.speed
+end
+elseif h.WalkSpeed~=baseSpeed then
+h.WalkSpeed=baseSpeed
+end
+end
+local function applySpeed()enforceSpeed()end
 local function applyJump()local h=hum()if h then h.UseJumpPower=true h.JumpPower=S.jump and cfg.jump or baseJump end end
 local function applySit()
 local h=hum()
@@ -223,9 +234,22 @@ end
 local function capture()
 local h=hum()
 if h then
-if h.WalkSpeed>0 and not S.speed then baseSpeed=h.WalkSpeed end
+if h.WalkSpeed>0 and not S.speed and not S.slow then baseSpeed=h.WalkSpeed end
 if h.JumpPower>0 and not S.jump then baseJump=h.JumpPower end
 end
+end
+local speedWatchConn
+local function bindSpeedWatch(h)
+if speedWatchConn then
+speedWatchConn:Disconnect()
+speedWatchConn=nil
+end
+if not h then return end
+speedWatchConn=C(h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+if S.speed or S.slow then
+enforceSpeed(h)
+end
+end))
 end
 local invisBusy=false
 local function setCharTransparency(c,val)
@@ -377,6 +401,9 @@ if o.tag then o.tag.Enabled=false o.tag.Adornee=nil end
 hideVisualsOnly(o)
 end
 local function espStep()
+if S.speed or S.slow then
+enforceSpeed()
+end
 if not S.esp then
 for _,o in pairs(esp)do hideEsp(o,nil) end
 return
@@ -582,7 +609,9 @@ end
 local function set(k,v)
 capture()
 S[k]=v
-if k=="speed" then applySpeed()
+if k=="speed" or k=="slow" then
+bindSpeedWatch(hum())
+enforceSpeed()
 elseif k=="jump" then applyJump()
 elseif k=="sit" then applySit()
 elseif k=="noclip" and not v then restoreNoclip()
@@ -628,6 +657,7 @@ C(tb.FocusLost:Connect(function()
 local n=tonumber(tb.Text)
 if n then cfg[key]=math.clamp(n,lo,hi) end
 tb.Text=tostring(cfg[key])
+if key=="speed" then enforceSpeed() end
 end))
 end
 val(13,"Скор.","speed",1,250)
@@ -806,8 +836,12 @@ stopSpec()
 end))
 C(closeB.MouseButton1Click:Connect(function()
 local ws,wj,wsit=S.speed,S.jump,S.sit
-S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis=false,false,false,false,false,false,false,false,false
-if ws then applySpeed() end
+S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false
+if speedWatchConn then speedWatchConn:Disconnect() speedWatchConn=nil end
+if ws or wsit then
+local h=hum()
+if h then h.WalkSpeed=baseSpeed end
+end
 if wj then applyJump() end
 if wsit then applySit() end
 restoreNoclip()
@@ -953,7 +987,7 @@ end))
 C(P.PlayerRemoving:Connect(function(p)clrB(p)clr1(p)end))
 C(RS.RenderStepped:Connect(espStep))
 C(plr.CharacterAdded:Connect(function(c)
-c:WaitForChild("Humanoid")
+local h=c:WaitForChild("Humanoid")
 task.wait(.1)
 table.clear(saved)
 cleanupInvisChair()
@@ -961,22 +995,20 @@ if S.invis then
 S.invis=false
 paintInvBtn()
 end
-local h=hum()
 if h then
-baseSpeed=h.WalkSpeed
-if h.JumpPower>0 then baseJump=h.JumpPower end
+if h.WalkSpeed>0 and not S.speed and not S.slow then baseSpeed=h.WalkSpeed end
+if h.JumpPower>0 and not S.jump then baseJump=h.JumpPower end
+bindSpeedWatch(h)
 end
-if S.speed then applySpeed() end
+if S.speed or S.slow then enforceSpeed(h) end
 if S.jump then applyJump() end
 if S.sit then applySit() end
 end))
 C(RS.Heartbeat:Connect(function(dt)
 local h=hum()
 if h then
-if S.speed then
-if h.WalkSpeed~=cfg.speed then h.WalkSpeed=cfg.speed end
-elseif S.slow and h.WalkSpeed<baseSpeed then
-h.WalkSpeed=baseSpeed
+if S.speed or S.slow then
+enforceSpeed(h)
 end
 if S.jump then
 h.UseJumpPower=true
@@ -994,4 +1026,5 @@ end
 end
 end))
 capture()
+bindSpeedWatch(hum())
 paint()
