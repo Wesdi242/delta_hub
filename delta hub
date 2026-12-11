@@ -6,7 +6,7 @@ local old=pg:FindFirstChild("DeltaHub")
 if old then old:Destroy() end
 local cfg={speed=28,jump=75,fly=65}
 local TURN=105
-local S={names=true}
+local S={names=true,cnoclip=true}
 local baseSpeed,baseJump=16,50
 local conns={}
 local function C(c)conns[#conns+1]=c return c end
@@ -51,6 +51,11 @@ parts[3]=ibar(r,.66,.11,0,.27,0,col)
 elseif kind=="close" then
 parts[1]=ibar(r,.78,.13,0,0,45,col)
 parts[2]=ibar(r,.78,.13,0,0,-45,col)
+elseif kind=="plus" then
+parts[1]=ibar(r,.7,.13,0,0,0,col)
+parts[2]=ibar(r,.13,.7,0,0,0,col)
+elseif kind=="minus" then
+parts[1]=ibar(r,.7,.13,0,0,0,col)
 elseif kind=="up2" or kind=="down2" then
 chev(.3,.13,-.17)
 chev(.3,.13,.13)
@@ -114,10 +119,30 @@ padBtn("f","up","ГАЗ",UDim2.new(1,-192,1,-192),72)
 padBtn("b","down","НАЗАД",UDim2.new(1,-192,1,-106),72)
 padBtn("u","up2","ВВЕРХ",UDim2.new(1,-106,1,-192),72)
 padBtn("d","down2","ВНИЗ",UDim2.new(1,-106,1,-106),72)
+padBtn("zi","plus","БЛИЖЕ",UDim2.new(0,34,1,-216),72)
+padBtn("zo","minus","ДАЛЬШЕ",UDim2.new(0,128,1,-216),72)
 local fv,fg,froot,yaw,lastCF,camOn
+local zm,vacc=1,0
+local vsaved={}
+local function restoreVeh()
+for p,v in pairs(vsaved)do if p.Parent then p.CanCollide=v end end
+table.clear(vsaved)
+end
+local function vehNoclip(r)
+local list={r}
+local ok,parts=pcall(function()return r:GetConnectedParts(true)end)
+if ok and parts then for _,q in ipairs(parts)do list[#list+1]=q end end
+for _,q in ipairs(list)do
+if q:IsA("BasePart")then
+if vsaved[q]==nil then vsaved[q]=q.CanCollide end
+q.CanCollide=false
+end
+end
+end
 local function killFly()
 if fv then fv:Destroy() fv=nil end
 if fg then fg:Destroy() fg=nil end
+restoreVeh()
 froot=nil
 lastCF=nil
 pad.Visible=editing
@@ -140,13 +165,19 @@ pad.Visible=true
 if froot~=r then
 if fv then fv:Destroy() end
 if fg then fg:Destroy() end
+restoreVeh()
 froot=r
 local _,y=r.CFrame:ToEulerAnglesYXZ()
 yaw=y
 fv=new("BodyVelocity",{MaxForce=Vector3.new(1e8,1e8,1e8),P=25000,Velocity=Vector3.zero},r)
 fg=new("BodyGyro",{MaxTorque=Vector3.new(1e8,1e8,1e8),P=35000,D=800},r)
+if S.cnoclip then vehNoclip(r) end
 end
 r.Anchored=false
+if S.cnoclip then
+vacc=vacc+dt
+if vacc>=.25 then vacc=0 vehNoclip(r) end
+end
 local t=(hold.left and 1 or 0)-(hold.right and 1 or 0)
 yaw=yaw+math.rad(t*TURN*dt)
 local cf=CFrame.fromEulerAnglesYXZ(0,yaw,0)
@@ -161,12 +192,14 @@ fv.Velocity=v
 fg.CFrame=cf
 r.AssemblyAngularVelocity=Vector3.zero
 if v.Magnitude<.05 then r.AssemblyLinearVelocity=Vector3.zero end
+local z=(hold.zo and 1 or 0)-(hold.zi and 1 or 0)
+if z~=0 then zm=math.clamp(zm*math.exp(z*dt*1.4),.2,6) end
 local cam=workspace.CurrentCamera
 if cam then
 cam.CameraType=Enum.CameraType.Scriptable
 camOn=true
 local p=r.Position
-local want=CFrame.lookAt(p-fwd*16+Vector3.new(0,6.5,0),p+fwd*8+Vector3.new(0,2,0))
+local want=CFrame.lookAt(p-fwd*16*zm+Vector3.new(0,6.5*zm,0),p+fwd*8+Vector3.new(0,2,0))
 lastCF=lastCF and lastCF:Lerp(want,math.clamp(dt*14,0,1))or want
 cam.CFrame=lastCF
 end
@@ -259,6 +292,7 @@ elseif k=="jump" then applyJump()
 elseif k=="sit" then applySit()
 elseif k=="noclip" and not v then restoreNoclip()
 elseif k=="fly" and not v then killFly()
+elseif k=="cnoclip" and not v then restoreVeh()
 elseif k=="esp" and not v then for _,p in ipairs(P:GetPlayers())do clr1(p) end
 elseif k=="look" and not v then for p in pairs(beams)do clrB(p) end
 end
@@ -285,7 +319,7 @@ local setc=icon(bx,ik,ic,1)
 local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,30,0,0),Size=UDim2.new(1,-34,1,0),Text=txt,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},b)
 return b,s,l,setc
 end
-local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","ESP"},{"names","Имена"},{"look","Взгляд"}}
+local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","ESP"},{"names","Имена"},{"look","Взгляд"},{"cnoclip","Car NoClip"}}
 for i,d in ipairs(defs)do
 local b,s,l,ic=cell(grid,i,112,34,d[2],"dot",DOT)
 btns[d[1]]={b=b,s=s,l=l,i=ic}
@@ -304,15 +338,15 @@ if n then cfg[key]=math.clamp(n,lo,hi) end
 tb.Text=tostring(cfg[key])
 end))
 end
-val(11,"Скор.","speed",1,250)
-val(12,"Прыж.","jump",1,350)
-val(13,"Полёт","fly",10,350)
+val(12,"Скор.","speed",1,250)
+val(13,"Прыж.","jump",1,350)
+val(14,"Полёт","fly",10,350)
 local offB=cell(row,0,108,36,"Всё выкл","dot",RED)
 local closeB,_,closeL=cell(row,2,108,36,"Закрыть","close",RED)
 closeL.TextColor3=RED
 C(offB.MouseButton1Click:Connect(function()
 for _,d in ipairs(defs)do
-if d[1]~="names" and S[d[1]] then set(d[1],false) end
+if d[1]~="names" and d[1]~="cnoclip" and S[d[1]] then set(d[1],false) end
 end
 end))
 C(closeB.MouseButton1Click:Connect(function()
