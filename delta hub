@@ -6,7 +6,7 @@ local old=pg:FindFirstChild("DeltaHub")
 if old then old:Destroy() end
 local cfg={speed=28,jump=75,fly=65}
 local TURN=105
-local S={names=true,cnoclip=true}
+local S={names=true,skel=true,box=true,cnoclip=true}
 local baseSpeed,baseJump=16,50
 local conns={}
 local function C(c)conns[#conns+1]=c return c end
@@ -67,6 +67,7 @@ end
 return function(c)for _,q in ipairs(parts)do q.BackgroundColor3=c end end
 end
 local gui=new("ScreenGui",{Name="DeltaHub",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=999999,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},pg)
+local espL=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Active=false,ZIndex=1},gui)
 local pad=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,ZIndex=5},gui)
 local hold={}
 local editing=false
@@ -226,33 +227,114 @@ if h.JumpPower>0 and not S.jump then baseJump=h.JumpPower end
 end
 end
 local beams={}
+local esp={}
 local function clr1(p)
-local c=p.Character
-if c then
-local h=c:FindFirstChild("DHL")
-if h then h:Destroy() end
-local r=c:FindFirstChild("HumanoidRootPart")
-local t=r and r:FindFirstChild("DTag")
-if t then t:Destroy() end
+local o=esp[p]
+if o then
+o.box:Destroy()
+o.hb:Destroy()
+o.nm:Destroy()
+o.ds:Destroy()
+for _,l in ipairs(o.ln)do l:Destroy() end
+esp[p]=nil
 end
 end
 local function clrB(p)
 if beams[p] then beams[p]:Destroy() beams[p]=nil end
 end
-local function espOne(p,c,hrp,me)
-if not c:FindFirstChild("DHL") then
-new("Highlight",{Name="DHL",FillColor=Color3.fromRGB(255,80,95),OutlineColor=Color3.fromRGB(255,235,240),FillTransparency=.55,OutlineTransparency=.05,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,Adornee=c},c)
+local ESPC=Color3.fromRGB(255,80,95)
+local SKC=Color3.fromRGB(255,255,255)
+local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
+local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
+local function mkTxt(col)
+return new("TextLabel",{Size=UDim2.fromOffset(120,14),BackgroundTransparency=1,TextColor3=col,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.2,Font=Enum.Font.GothamBold,TextSize=12,Visible=false},espL)
 end
-local tag=hrp:FindFirstChild("DTag")
-if S.names then
-if not tag then
-tag=new("BillboardGui",{Name="DTag",Adornee=hrp,Size=UDim2.fromOffset(150,28),StudsOffset=Vector3.new(0,3.4,0),AlwaysOnTop=true},hrp)
-new("TextLabel",{Name="L",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,TextColor3=W,TextStrokeColor3=Color3.fromRGB(15,16,22),TextStrokeTransparency=.15,Font=Enum.Font.GothamBold,TextSize=12},tag)
+local function mkEsp(p)
+local box=new("Frame",{BackgroundColor3=ESPC,BackgroundTransparency=.9,BorderSizePixel=0,Visible=false},espL)
+new("UIStroke",{Color=ESPC,Thickness=1.6,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},box)
+local hb=new("Frame",{BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.35,BorderSizePixel=0,Visible=false},espL)
+local hf=new("Frame",{Name="F",AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(80,255,120)},hb)
+local o={box=box,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
+for i=1,14 do
+o.ln[i]=new("Frame",{AnchorPoint=Vector2.new(.5,.5),BackgroundColor3=SKC,BorderSizePixel=0,Visible=false},espL)
 end
+esp[p]=o
+return o
+end
+local function hideEsp(o)
+o.box.Visible=false
+o.hb.Visible=false
+o.nm.Visible=false
+o.ds.Visible=false
+for _,l in ipairs(o.ln)do l.Visible=false end
+end
+local function espStep()
+if not S.esp then return end
+local cam=workspace.CurrentCamera
+if not cam then return end
+local mc=plr.Character
+local me=mc and mc:FindFirstChild("HumanoidRootPart")
+for _,p in ipairs(P:GetPlayers())do
+if p~=plr then
+local o=esp[p]or mkEsp(p)
+local c=p.Character
+local hrp=c and c:FindFirstChild("HumanoidRootPart")
+local h=c and c:FindFirstChildOfClass("Humanoid")
+if not hrp or(h and h.Health<=0)then hideEsp(o) continue end
+local pos,on=cam:WorldToViewportPoint(hrp.Position)
+if not on then hideEsp(o) continue end
+local top=cam:WorldToViewportPoint(hrp.Position+Vector3.new(0,2.9,0))
+local bot=cam:WorldToViewportPoint(hrp.Position-Vector3.new(0,3.1,0))
+local bh=math.max(8,math.abs(bot.Y-top.Y))
+local bw=bh*.55
+local ty=math.min(top.Y,bot.Y)
+if S.box then
+o.box.Position=UDim2.fromOffset(pos.X-bw/2,ty)
+o.box.Size=UDim2.fromOffset(bw,bh)
+o.box.Visible=true
+local hp=h and math.clamp(h.Health,0,h.MaxHealth)or 0
+local mh=h and h.MaxHealth>0 and h.MaxHealth or 100
+local fr=math.clamp(hp/mh,0,1)
+o.hb.Position=UDim2.fromOffset(pos.X-bw/2+3,ty+3)
+o.hb.Size=UDim2.fromOffset(3,math.max(2,bh-6))
+o.hb.F.Size=UDim2.fromScale(1,fr)
+o.hb.F.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
+o.hb.Visible=true
 local d=me and math.floor((hrp.Position-me.Position).Magnitude)or 0
-tag.L.Text=string.format("%s [%dm]",p.DisplayName,d)
-elseif tag then
-tag:Destroy()
+o.ds.Position=UDim2.fromOffset(pos.X-60,ty+bh-16)
+o.ds.Text=string.format("%d м  %d HP",d,math.floor(hp))
+o.ds.Visible=true
+else
+o.box.Visible=false
+o.hb.Visible=false
+o.ds.Visible=false
+end
+if S.names then
+o.nm.Position=UDim2.fromOffset(pos.X-60,ty-16)
+o.nm.Text=p.DisplayName
+o.nm.Visible=true
+else
+o.nm.Visible=false
+end
+local bones=c:FindFirstChild("UpperTorso")and R15 or R6
+for i=1,14 do
+local ln=o.ln[i]
+local bn=S.skel and bones[i]
+local pa=bn and c:FindFirstChild(bn[1])
+local pb=bn and c:FindFirstChild(bn[2])
+if pa and pb then
+local a,ao=cam:WorldToViewportPoint(pa.Position)
+local b,bo=cam:WorldToViewportPoint(pb.Position)
+if ao and bo then
+local dx,dy=b.X-a.X,b.Y-a.Y
+ln.Position=UDim2.fromOffset((a.X+b.X)/2,(a.Y+b.Y)/2)
+ln.Size=UDim2.fromOffset(math.sqrt(dx*dx+dy*dy),1.5)
+ln.Rotation=math.deg(math.atan2(dy,dx))
+ln.Visible=true
+else ln.Visible=false end
+else ln.Visible=false end
+end
+end
 end
 end
 local function lookOne(p,c,hrp)
@@ -319,7 +401,7 @@ local setc=icon(bx,ik,ic,1)
 local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,30,0,0),Size=UDim2.new(1,-34,1,0),Text=txt,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},b)
 return b,s,l,setc
 end
-local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","ESP"},{"names","Имена"},{"look","Взгляд"},{"cnoclip","Car NoClip"}}
+local defs={{"speed","Скорость"},{"jump","Прыжок"},{"inf","Беск. прыжок"},{"noclip","NoClip"},{"fly","Car Fly"},{"sit","Anti-Sit"},{"slow","Anti-Slow"},{"esp","Подсветка"},{"look","Взгляд"},{"cnoclip","Car NoClip"}}
 for i,d in ipairs(defs)do
 local b,s,l,ic=cell(grid,i,112,34,d[2],"dot",DOT)
 btns[d[1]]={b=b,s=s,l=l,i=ic}
@@ -338,15 +420,37 @@ if n then cfg[key]=math.clamp(n,lo,hi) end
 tb.Text=tostring(cfg[key])
 end))
 end
-val(12,"Скор.","speed",1,250)
-val(13,"Прыж.","jump",1,350)
-val(14,"Полёт","fly",10,350)
+val(13,"Скор.","speed",1,250)
+val(14,"Прыж.","jump",1,350)
+val(15,"Полёт","fly",10,350)
+local ep=new("Frame",{Visible=false,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.1},gui)
+round(ep,12)
+stroke(ep,OFFST)
+new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},ep)
+new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},ep)
+new("TextLabel",{LayoutOrder=0,Size=UDim2.fromOffset(112,18),BackgroundTransparency=1,Text="Подсветка",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left},ep)
+for i,d in ipairs({{"box","Квадрат"},{"names","Имя"},{"skel","Скелет"}})do
+local b,s2,l,ic=cell(ep,i,112,34,d[2],"dot",DOT)
+btns[d[1]]={b=b,s=s2,l=l,i=ic}
+C(b.MouseButton1Click:Connect(function()set(d[1],not S[d[1]])end))
+end
+new("TextLabel",{LayoutOrder=4,Size=UDim2.fromOffset(112,26),BackgroundTransparency=1,Text="Метры и HP показаны в квадрате",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},ep)
+C(RS.RenderStepped:Connect(function()
+local on=S.esp and qb.Visible and holder.Visible and grid.Visible
+ep.Visible=on and true or false
+if on then
+local vp=gui.AbsoluteSize
+local x=holder.AbsolutePosition.X+holder.AbsoluteSize.X+6
+x=math.min(x,math.max(0,vp.X-ep.AbsoluteSize.X))
+ep.Position=UDim2.fromOffset(x,holder.AbsolutePosition.Y)
+end
+end))
 local offB=cell(row,0,108,36,"Всё выкл","dot",RED)
 local closeB,_,closeL=cell(row,2,108,36,"Закрыть","close",RED)
 closeL.TextColor3=RED
 C(offB.MouseButton1Click:Connect(function()
 for _,d in ipairs(defs)do
-if d[1]~="names" and d[1]~="cnoclip" and S[d[1]] then set(d[1],false) end
+if d[1]~="cnoclip" and S[d[1]] then set(d[1],false) end
 end
 end))
 C(closeB.MouseButton1Click:Connect(function()
@@ -368,170 +472,4 @@ round(sp,12)
 stroke(sp,OFFST)
 new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},sp)
 new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},sp)
-local hdr=new("Frame",{LayoutOrder=0,Size=UDim2.new(1,0,0,34),BackgroundTransparency=1},sp)
-new("TextLabel",{BackgroundTransparency=1,Size=UDim2.new(1,-100,1,0),Text="Настройки",Font=Enum.Font.GothamBold,TextSize=14,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left},hdr)
-local backB=cell(hdr,0,92,34,"Назад","left",OFFTX)
-backB.AnchorPoint=Vector2.new(1,0)
-backB.Position=UDim2.new(1,0,0,0)
-local function showSet(on)
-row.Visible=not on
-grid.Visible=not on
-sp.Visible=on
-end
-C(setB.MouseButton1Click:Connect(function()showSet(true)end))
-C(backB.MouseButton1Click:Connect(function()showSet(false)end))
-local function item(order,title,sub,btxt,fn)
-local f=new("Frame",{LayoutOrder=order,Size=UDim2.new(1,0,0,48),BackgroundColor3=OFF,BackgroundTransparency=.1},sp)
-round(f,10)
-stroke(f,OFFST)
-new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,6),Size=UDim2.new(1,-110,0,18),Text=title,Font=Enum.Font.GothamSemibold,TextSize=12,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
-new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,24),Size=UDim2.new(1,-110,0,16),Text=sub,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
-local b=new("TextButton",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-8,.5,0),Size=UDim2.fromOffset(86,30),BackgroundColor3=ACC,Text=btxt,Font=Enum.Font.GothamBold,TextSize=11,TextColor3=W,AutoButtonColor=false},f)
-round(b,8)
-C(b.MouseButton1Click:Connect(fn))
-end
-local ed=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.5,Active=true,Visible=false,ZIndex=1},gui)
-local top=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,ZIndex=10},gui)
-new("TextLabel",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,16),Size=UDim2.fromOffset(300,40),BackgroundTransparency=1,Text="Редактор: перетаскивайте кнопки Car Fly\nКрестик - сохранить и выйти",TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextStrokeTransparency=.4},top)
-local rstB=new("TextButton",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,64),Size=UDim2.fromOffset(120,30),BackgroundColor3=OFF,Text="Сбросить",Font=Enum.Font.GothamBold,TextSize=12,TextColor3=RED,AutoButtonColor=false},top)
-round(rstB,8)
-stroke(rstB,OFFST)
-local xB=new("TextButton",{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,16),Size=UDim2.fromOffset(48,48),BackgroundColor3=Color3.fromRGB(190,50,65),Text="",AutoButtonColor=false},top)
-round(xB,24)
-stroke(xB,W,1.5).Transparency=.5
-icon(xB,"close",W,.55)
-local function ctl(on)
-pcall(function()
-local ps=plr:FindFirstChild("PlayerScripts")
-local m=ps and ps:FindFirstChild("PlayerModule")
-if m then
-local c=require(m):GetControls()
-if on then c:Enable()else c:Disable()end
-end
-end)
-end
-local function setEditor(on)
-if on==editing then return end
-if on then
-for _,p in pairs(pbtn)do p.held(false)end
-for k in pairs(hold)do hold[k]=false end
-editing=true
-qb.Visible=false
-ed.Visible=true
-top.Visible=true
-pad.Visible=true
-ctl(false)
-else
-editing=false
-dragB=nil
-ed.Visible=false
-top.Visible=false
-qb.Visible=true
-saveLayout()
-ctl(true)
-end
-end
-item(1,"Кнопки Car Fly","Перемещение кнопок управления","Изменить",function()setEditor(true)end)
-C(xB.MouseButton1Click:Connect(function()setEditor(false)end))
-C(rstB.MouseButton1Click:Connect(function()
-for _,p in pairs(pbtn)do p.b.Position=p.def end
-table.clear(layout)
-end))
-C(UIS.InputChanged:Connect(function(i)
-if dragB and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
-local d=i.Position-dd0
-local vp=pad.AbsoluteSize
-local p=pbtn[dragB]
-local fx=math.clamp((dp0.X+d.X)/math.max(1,vp.X-p.sz),0,1)
-local fy=math.clamp((dp0.Y+d.Y)/math.max(1,vp.Y-p.sz),0,1)
-layout[dragB]={fx,fy}
-place(dragB,fx,fy)
-end
-end))
-C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
-local drag,moved,d0,p0=false,false,nil,nil
-C(handle.InputBegan:Connect(function(i)
-if ptr(i) then drag=true moved=false d0=i.Position p0=qb.AbsolutePosition end
-end))
-C(UIS.InputChanged:Connect(function(i)
-if drag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
-local d=i.Position-d0
-if d.Magnitude>6 then moved=true end
-if moved then
-local vp=gui.AbsoluteSize
-qb.Position=UDim2.fromOffset(math.clamp(p0.X+d.X,0,math.max(0,vp.X-46)),math.clamp(p0.Y+d.Y,0,math.max(0,vp.Y-46)))
-end
-end
-end))
-C(UIS.InputEnded:Connect(function(i)
-if drag and ptr(i) then
-drag=false
-if not moved then
-holder.Visible=not holder.Visible
-end
-end
-end))
-C(UIS.JumpRequest:Connect(function()
-if S.inf then
-local h=hum()
-if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
-end
-end))
-C(RS.Stepped:Connect(function()
-if S.noclip then
-local c=plr.Character
-if c then
-for _,p in ipairs(c:GetDescendants())do
-if p:IsA("BasePart") then
-if saved[p]==nil then saved[p]=p.CanCollide end
-p.CanCollide=false
-end
-end
-end
-end
-end))
-C(P.PlayerRemoving:Connect(clrB))
-C(plr.CharacterAdded:Connect(function(c)
-c:WaitForChild("Humanoid")
-task.wait(.1)
-table.clear(saved)
-local h=hum()
-if h then
-baseSpeed=h.WalkSpeed
-if h.JumpPower>0 then baseJump=h.JumpPower end
-end
-if S.speed then applySpeed() end
-if S.jump then applyJump() end
-if S.sit then applySit() end
-end))
-local acc=0
-C(RS.Heartbeat:Connect(function(dt)
-local h=hum()
-if h then
-if S.speed then
-if h.WalkSpeed~=cfg.speed then h.WalkSpeed=cfg.speed end
-elseif S.slow and h.WalkSpeed<baseSpeed then
-h.WalkSpeed=baseSpeed
-end
-if S.jump then
-h.UseJumpPower=true
-if h.JumpPower~=cfg.jump then h.JumpPower=cfg.jump end
-end
-end
-flyStep(dt)
-if not(S.esp or S.look) then return end
-acc=acc+dt
-local tick=acc>=.2
-if tick then acc=0 end
-local me=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-for _,p in ipairs(P:GetPlayers())do
-if p~=plr then
-local c=p.Character
-local hrp=c and c:FindFirstChild("HumanoidRootPart")
-if S.esp and hrp and(tick or not c:FindFirstChild("DHL")) then espOne(p,c,hrp,me) end
-if S.look and c then lookOne(p,c,hrp) else clrB(p) end
-end
-end
-end))
-capture()
-paint()
+local hdr=new("Frame",{LayoutOrder=0,Size=UDim2.new(1,0,0,34),
