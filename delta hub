@@ -472,4 +472,165 @@ round(sp,12)
 stroke(sp,OFFST)
 new("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},sp)
 new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},sp)
-local hdr=new("Frame",{LayoutOrder=0,Size=UDim2.new(1,0,0,34),
+local hdr=new("Frame",{LayoutOrder=0,Size=UDim2.new(1,0,0,34),BackgroundTransparency=1},sp)
+new("TextLabel",{BackgroundTransparency=1,Size=UDim2.new(1,-100,1,0),Text="Настройки",Font=Enum.Font.GothamBold,TextSize=14,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left},hdr)
+local backB=cell(hdr,0,92,34,"Назад","left",OFFTX)
+backB.AnchorPoint=Vector2.new(1,0)
+backB.Position=UDim2.new(1,0,0,0)
+local function showSet(on)
+row.Visible=not on
+grid.Visible=not on
+sp.Visible=on
+end
+C(setB.MouseButton1Click:Connect(function()showSet(true)end))
+C(backB.MouseButton1Click:Connect(function()showSet(false)end))
+local function item(order,title,sub,btxt,fn)
+local f=new("Frame",{LayoutOrder=order,Size=UDim2.new(1,0,0,48),BackgroundColor3=OFF,BackgroundTransparency=.1},sp)
+round(f,10)
+stroke(f,OFFST)
+new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,6),Size=UDim2.new(1,-110,0,18),Text=title,Font=Enum.Font.GothamSemibold,TextSize=12,TextColor3=W,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
+new("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,10,0,24),Size=UDim2.new(1,-110,0,16),Text=sub,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},f)
+local b=new("TextButton",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-8,.5,0),Size=UDim2.fromOffset(86,30),BackgroundColor3=ACC,Text=btxt,Font=Enum.Font.GothamBold,TextSize=11,TextColor3=W,AutoButtonColor=false},f)
+round(b,8)
+C(b.MouseButton1Click:Connect(fn))
+end
+local ed=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.5,Active=true,Visible=false,ZIndex=1},gui)
+local top=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false,ZIndex=10},gui)
+new("TextLabel",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,16),Size=UDim2.fromOffset(300,40),BackgroundTransparency=1,Text="Редактор: перетаскивайте кнопки Car Fly\nКрестик - сохранить и выйти",TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=W,TextStrokeTransparency=.4},top)
+local rstB=new("TextButton",{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,64),Size=UDim2.fromOffset(120,30),BackgroundColor3=OFF,Text="Сбросить",Font=Enum.Font.GothamBold,TextSize=12,TextColor3=RED,AutoButtonColor=false},top)
+round(rstB,8)
+stroke(rstB,OFFST)
+local xB=new("TextButton",{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,16),Size=UDim2.fromOffset(48,48),BackgroundColor3=Color3.fromRGB(190,50,65),Text="",AutoButtonColor=false},top)
+round(xB,24)
+stroke(xB,W,1.5).Transparency=.5
+icon(xB,"close",W,.55)
+local function ctl(on)
+pcall(function()
+local ps=plr:FindFirstChild("PlayerScripts")
+local m=ps and ps:FindFirstChild("PlayerModule")
+if m then
+local c=require(m):GetControls()
+if on then c:Enable()else c:Disable()end
+end
+end)
+end
+local function setEditor(on)
+if on==editing then return end
+if on then
+for _,p in pairs(pbtn)do p.held(false)end
+for k in pairs(hold)do hold[k]=false end
+editing=true
+qb.Visible=false
+ed.Visible=true
+top.Visible=true
+pad.Visible=true
+ctl(false)
+else
+editing=false
+dragB=nil
+ed.Visible=false
+top.Visible=false
+qb.Visible=true
+saveLayout()
+ctl(true)
+end
+end
+item(1,"Кнопки Car Fly","Перемещение кнопок управления","Изменить",function()setEditor(true)end)
+C(xB.MouseButton1Click:Connect(function()setEditor(false)end))
+C(rstB.MouseButton1Click:Connect(function()
+for _,p in pairs(pbtn)do p.b.Position=p.def end
+table.clear(layout)
+end))
+C(UIS.InputChanged:Connect(function(i)
+if dragB and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
+local d=i.Position-dd0
+local vp=pad.AbsoluteSize
+local p=pbtn[dragB]
+local fx=math.clamp((dp0.X+d.X)/math.max(1,vp.X-p.sz),0,1)
+local fy=math.clamp((dp0.Y+d.Y)/math.max(1,vp.Y-p.sz),0,1)
+layout[dragB]={fx,fy}
+place(dragB,fx,fy)
+end
+end))
+C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
+local drag,moved,d0,p0=false,false,nil,nil
+C(handle.InputBegan:Connect(function(i)
+if ptr(i) then drag=true moved=false d0=i.Position p0=qb.AbsolutePosition end
+end))
+C(UIS.InputChanged:Connect(function(i)
+if drag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
+local d=i.Position-d0
+if d.Magnitude>6 then moved=true end
+if moved then
+local vp=gui.AbsoluteSize
+qb.Position=UDim2.fromOffset(math.clamp(p0.X+d.X,0,math.max(0,vp.X-46)),math.clamp(p0.Y+d.Y,0,math.max(0,vp.Y-46)))
+end
+end
+end))
+C(UIS.InputEnded:Connect(function(i)
+if drag and ptr(i) then
+drag=false
+if not moved then
+holder.Visible=not holder.Visible
+end
+end
+end))
+C(UIS.JumpRequest:Connect(function()
+if S.inf then
+local h=hum()
+if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+end
+end))
+C(RS.Stepped:Connect(function()
+if S.noclip then
+local c=plr.Character
+if c then
+for _,p in ipairs(c:GetDescendants())do
+if p:IsA("BasePart") then
+if saved[p]==nil then saved[p]=p.CanCollide end
+p.CanCollide=false
+end
+end
+end
+end
+end))
+C(P.PlayerRemoving:Connect(function(p)clrB(p)clr1(p)end))
+C(RS.RenderStepped:Connect(espStep))
+C(plr.CharacterAdded:Connect(function(c)
+c:WaitForChild("Humanoid")
+task.wait(.1)
+table.clear(saved)
+local h=hum()
+if h then
+baseSpeed=h.WalkSpeed
+if h.JumpPower>0 then baseJump=h.JumpPower end
+end
+if S.speed then applySpeed() end
+if S.jump then applyJump() end
+if S.sit then applySit() end
+end))
+C(RS.Heartbeat:Connect(function(dt)
+local h=hum()
+if h then
+if S.speed then
+if h.WalkSpeed~=cfg.speed then h.WalkSpeed=cfg.speed end
+elseif S.slow and h.WalkSpeed<baseSpeed then
+h.WalkSpeed=baseSpeed
+end
+if S.jump then
+h.UseJumpPower=true
+if h.JumpPower~=cfg.jump then h.JumpPower=cfg.jump end
+end
+end
+flyStep(dt)
+if not(S.esp or S.look) then return end
+for _,p in ipairs(P:GetPlayers())do
+if p~=plr then
+local c=p.Character
+local hrp=c and c:FindFirstChild("HumanoidRootPart")
+if S.look and c then lookOne(p,c,hrp) else clrB(p) end
+end
+end
+end))
+capture()
+paint()
