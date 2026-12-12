@@ -13,7 +13,7 @@ local TURN=105
 local S={
 	speed=false,jump=false,inf=false,noclip=false,fly=false,
 	sit=false,slow=false,esp=false,look=false,
-	names=true,skel=true,box=true,cnoclip=true,invisPad=false,invis=false
+	names=true,skel=true,box=true,cnoclip=false,invisPad=false,invis=false
 }
 local baseSpeed,baseJump=16,50
 local conns={}
@@ -86,8 +86,7 @@ local layout={}
 local FILE="DeltaHub_layout.json"
 pcall(function()
 	if isfile and isfile(FILE)then
-		local raw=readfile(FILE)
-		local t=type(raw)=="string"and HS:JSONDecode(raw)
+		local t=HS:JSONDecode(readfile(FILE))
 		if type(t)=="table"then layout=t end
 	end
 end)
@@ -621,7 +620,7 @@ local function mkEsp(p)
 	local hb=new("Frame",{BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.35,BorderSizePixel=0,Visible=false},espL)
 	local hf=new("Frame",{Name="F",AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(80,255,120)},hb)
 	local tag,tagLbl=mkFarTag(p)
-	local o={hl=nil,tag=tag,tagLbl=tagLbl,boxEdges=boxEdges,hb=hb,hf=hf,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
+	local o={hl=nil,tag=tag,tagLbl=tagLbl,boxEdges=boxEdges,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
 	for i=1,14 do
 		o.ln[i]=new("Frame",{AnchorPoint=Vector2.new(.5,.5),BackgroundColor3=SKC,BorderSizePixel=0,Visible=false},espL)
 	end
@@ -704,11 +703,8 @@ local function espStep()
 						local fr=math.clamp(hp/mh,0,1)
 						o.hb.Position=UDim2.fromOffset(rx0+3,ry0+2)
 						o.hb.Size=UDim2.fromOffset(3,math.max(2,rbh-4))
-						local bar=o.hf or o.hb:FindFirstChild("F")
-						if bar then
-							bar.Size=UDim2.fromScale(1,fr)
-							bar.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
-						end
+						o.hb.F.Size=UDim2.fromScale(1,fr)
+						o.hb.F.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
 						o.hb.Visible=true
 					else
 						setBoxVis(o,false)
@@ -1132,7 +1128,7 @@ local closeB,_,closeL=cell(row,2,108,36,"Закрыть","close",RED)
 closeL.TextColor3=RED
 C(offB.MouseButton1Click:Connect(function()
 	for _,d in ipairs(defs)do
-		if d[1]~="cnoclip" and S[d[1]] then set(d[1],false) end
+		if S[d[1]] then set(d[1],false) end
 	end
 	stopSpec()
 end))
@@ -1148,7 +1144,7 @@ local function ctl(on)
 end
 local function shutdown()
 	local ws,wj,wsit=S.speed,S.jump,S.sit
-	S.speed,S.jump,S.inf,S.sit,S.noclip,S.cnoclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false,false,false
+	S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false
 	if editing then
 		editing=false
 		dragB=nil
@@ -1257,11 +1253,10 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 
 ;(function()
 	local UIF="DeltaHub_ui.json"
-	local ui={sc=1,ic=46,rad=10,gw=348,gh=276,bgOn=false,bgTr=.2,pos={},hid={},free=false,tabs=false,tab=1}
+	local ui={sc=1,ic=46,rad=10,gw=348,gh=276,bgOn=false,bgTr=.2,pos={},hid={},free=false}
 	pcall(function()
 		if isfile and isfile(UIF)then
-			local raw=readfile(UIF)
-			local t=type(raw)=="string"and HS:JSONDecode(raw)
+			local t=HS:JSONDecode(readfile(UIF))
 			if type(t)=="table"then for k,v in pairs(t)do ui[k]=v end end
 		end
 	end)
@@ -1291,11 +1286,8 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			return Color3.fromRGB(math.clamp(t[1],0,255),math.clamp(t[2],0,255),math.clamp(t[3],0,255))
 		end
 	end
-	local function closeC(a,b)
-		return math.abs(a.R-b.R)<.004 and math.abs(a.G-b.G)<.004 and math.abs(a.B-b.B)<.004
-	end
 	local function mapc(c,nw)
-		for i=1,7 do if closeC(c,cur[i])then return nw[i]end end
+		for i=1,7 do if c==cur[i]then return nw[i]end end
 	end
 	local function rc(o,nw)
 		if o:GetAttribute("fix")then return end
@@ -1321,7 +1313,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			t[3]=bc
 			for _=1,3 do
 				local dup=false
-				for _,i in ipairs({1,2,4,5,6,7})do if closeC(t[3],t[i])then dup=true end end
+				for _,i in ipairs({1,2,4,5,6,7})do if t[3]==t[i]then dup=true end end
 				if not dup then break end
 				t[3]=Color3.fromRGB(math.floor(t[3].R*255+.5),math.floor(t[3].G*255+.5),math.min(254,math.floor(t[3].B*255+.5))+1)
 			end
@@ -1461,24 +1453,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	local shields={}
 	-- ===== вкладки меню =====
 	local TABN={"Игрок","Игроки","Разное"}
-	local tabOf={
-		g1={1},
-		g2={1},
-		g3={1},
-		g4={1},
-		g5={3},
-		g6={1},
-		g7={1},
-		g8={2},
-		g9={2},
-		g10={3},
-		g11={1,2},
-		g12={1},
-		g13={1},
-		g14={1},
-		g15={3},
-		r1={3},
-	}
+	local tabOf={g1={1},g2={1},g3={1},g4={1},g5={3},g6={1},g7={1},g8={2},g9={2},g10={3},g11={1,2},g12={1},g13={1},g14={1},g15={3},r1={3}}
 	local function inTab(k)
 		if not ui.tabs then return true end
 		local t=tabOf[k]
@@ -1719,13 +1694,13 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	new("TextLabel",{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,0,26),BackgroundTransparency=1,Text="Дизайн меню: тяни кнопки слева пальцем. Крестик - сохранить и выйти.",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},dp)
 	local tabsF=new("Frame",{Position=UDim2.fromOffset(8,36),Size=UDim2.new(1,-16,0,28),BackgroundTransparency=1},dp)
 	new("UIListLayout",{Padding=UDim.new(0,4),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},tabsF)
-	local dbody=new("ScrollingFrame",{Position=UDim2.fromOffset(8,70),Size=UDim2.new(1,-16,1,-116),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},dp)
+	local body=new("ScrollingFrame",{Position=UDim2.fromOffset(8,70),Size=UDim2.new(1,-16,1,-116),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},dp)
 	local pages,tabB={},{}
 	local names={"Цвета","Иконка","Фон","Размер","Кнопки","Стиль"}
 	for i,n in ipairs(names)do
 		tabB[i]=btn(tabsF,i,n,43,28)
 		tabB[i].TextSize=10
-		local f=new("Frame",{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},dbody)
+		local f=new("Frame",{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},body)
 		new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},f)
 		pages[i]=f
 		C(tabB[i].MouseButton1Click:Connect(function()showTab(i)end))
@@ -1912,7 +1887,6 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 		ui.sc,ui.ic,ui.rad,ui.gw,ui.gh=1,46,10,348,276
 		ui.bgOn,ui.bgTr=false,.2
 		ui.pos,ui.hid,ui.free={},{},false
-		ui.tabs,ui.tab=false,1
 		moved=false
 		leaveFree()
 		enterFree()
@@ -1952,7 +1926,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	showTabsB()
 
 	-- применяем сохранённое
-	if ui.free and not ui.tabs then enterFree()end
+	if ui.free then enterFree()end
 	setStepMode(ui.stepMode==true)
 	applyAll()
 	showStep()
