@@ -542,6 +542,8 @@ end
 local invisBusy = false
 local invisReset
 local requestInvis
+local invisRespawnOpt = false
+local respawnHere
 local function cleanupInvisChair()
 	local ch = workspace:FindFirstChild("invischair")
 	if ch then ch:Destroy() end
@@ -766,6 +768,25 @@ local function invisOn(c)
 	return true
 end
 
+local function invisReport(real)
+	pcall(function()
+		local rh = real:FindFirstChild("HumanoidRootPart")
+		local rhm = real:FindFirstChildOfClass("Humanoid")
+		local nc = 0
+		for _, q in ipairs(real:GetDescendants()) do
+			if q:IsA("BasePart") and not q.CanCollide then nc = nc + 1 end
+		end
+		local own = "?"
+		if isnetworkowner and rh then
+			local ok, r = pcall(isnetworkowner, rh)
+			if ok then own = tostring(r) end
+		end
+		warn(string.format("[Invis] после выкл: Character==real:%s Y=%.0f Anchored=%s HP=%s State=%s partsNoCollide=%d netOwner=%s",
+			tostring(plr.Character == real), rh and rh.Position.Y or 0, tostring(rh and rh.Anchored),
+			rhm and tostring(math.floor(rhm.Health)) or "?", rhm and tostring(rhm:GetState()) or "?", nc, own))
+	end)
+end
+
 local function invisOff()
 	invisStopLoops()
 	invisSurf, invisAuto = false, false
@@ -815,6 +836,7 @@ local function invisOff()
 		if bindSpeedWatch and rhm then bindSpeedWatch(rhm) end
 		if S.speed or S.slow then pcall(enforceSpeed, rhm) end
 		if S.jump then pcall(applyJump) end
+		task.delay(1, function() invisReport(real) end)
 	end
 	-- копию удаляем не сразу: даём игре обработать смену персонажа
 	RS.Heartbeat:Wait()
@@ -871,6 +893,7 @@ requestInvis = function(state)
 				pcall(invisOff)
 				swapEnd()
 				invisActual = false
+				if invisRespawnOpt and respawnHere then task.spawn(respawnHere) end
 			end
 			RS.Heartbeat:Wait()
 		end
@@ -1342,6 +1365,57 @@ local Window = WindUI:CreateWindow({
 	Theme = "Dark"
 })
 
+-- Своя кнопка открытия меню: встроенная кнопка WindUI не появляется, если устройство считается ПК
+do
+	pcall(function() Window:EditOpenButton({ Enabled = false }) end)
+	local ob = new("TextButton", {
+		Size = UDim2.fromOffset(104, 40),
+		Position = UDim2.fromOffset(12, 96),
+		BackgroundColor3 = OFF,
+		BackgroundTransparency = .1,
+		Text = "Delta Hub",
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = W,
+		AutoButtonColor = false,
+		Visible = false,
+		ZIndex = 8
+	}, gui)
+	round(ob, 14)
+	stroke(ob, ACC, 1.5)
+	local od, om, o0, oo = false, false, nil, nil
+	C(ob.InputBegan:Connect(function(i)
+		if ptr(i) then
+			od = true
+			om = false
+			o0 = i.Position
+			oo = Vector2.new(i.Position.X - ob.Position.X.Offset, i.Position.Y - ob.Position.Y.Offset)
+		end
+	end))
+	C(UIS.InputChanged:Connect(function(i)
+		if od and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			if (i.Position - o0).Magnitude > 10 then om = true end
+			if om then
+				local vp = gui.AbsoluteSize
+				local sz = ob.AbsoluteSize
+				local nx = math.clamp(i.Position.X - oo.X, 0, math.max(0, vp.X - sz.X))
+				local ny = math.clamp(i.Position.Y - oo.Y, 0, math.max(0, vp.Y - sz.Y))
+				ob.Position = UDim2.fromOffset(math.floor(nx), math.floor(ny))
+			end
+		end
+	end))
+	C(UIS.InputEnded:Connect(function(i)
+		if od and ptr(i) then
+			od = false
+			if not om then pcall(function() Window:Open() end) end
+			om = false
+		end
+	end))
+	C(RS.Heartbeat:Connect(function()
+		ob.Visible = (Window.Closed == true) and not Window.Destroyed and not editing
+	end))
+end
+
 local tabPlayer = Window:Tab({ Title = "Игрок", Icon = "user" })
 local tabPlayers = Window:Tab({ Title = "Игроки", Icon = "users" })
 local tabMisc = Window:Tab({ Title = "Разное", Icon = "car" })
@@ -1472,6 +1546,26 @@ tabPlayers:Toggle({
 	end
 })
 
+-- Респавн на месте: персонаж пересоздаётся и возвращается туда, где ты стоял
+respawnHere = function()
+	local c = plr.Character
+	local hrp = c and c:FindFirstChild("HumanoidRootPart")
+	local h = hum()
+	if not (hrp and h) then return false end
+	local cf = hrp.CFrame + Vector3.new(0, 3, 0)
+	local cn
+	cn = plr.CharacterAdded:Connect(function(nc)
+		cn:Disconnect()
+		local r = nc:WaitForChild("HumanoidRootPart", 8)
+		task.wait(.4)
+		if r and nc.Parent then nc:PivotTo(cf) end
+	end)
+	task.delay(12, function() if cn then cn:Disconnect() end end)
+	pcall(function() c:BreakJoints() end)
+	h.Health = 0
+	return true
+end
+
 -- Вкладка Разное (Car Fly, Car NoClip, редактор пульта, Всё выкл / Закрыть)
 tabMisc:Toggle({
 	Title = "Car Fly",
@@ -1490,6 +1584,21 @@ tabMisc:Slider({
 	Default = cfg.fly,
 	Callback = function(v)
 		cfg.fly = tonumber(v) or cfg.fly
+	end
+})
+tabMisc:Toggle({
+	Title = "Респавн на месте при выкл. невидимости",
+	Value = false,
+	Callback = function(v) invisRespawnOpt = v end
+})
+tabMisc:Button({
+	Title = "Починить взаимодействие (респавн на месте)",
+	Callback = function()
+		if S.invis or invisActual then requestInvis(false) end
+		task.spawn(function()
+			while invisBusy do RS.Heartbeat:Wait() end
+			respawnHere()
+		end)
 	end
 })
 tabMisc:Button({
