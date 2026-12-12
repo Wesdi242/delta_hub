@@ -1454,22 +1454,22 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	-- ===== вкладки меню =====
 	local TABN={"Игрок","Игроки","Разное"}
 	local tabOf={
-		g1={1},  -- Скорость
-		g2={1},  -- Прыжок
-		g3={1},  -- Беск. прыжок
-		g4={1},  -- NoClip
-		g5={3},  -- Car Fly
-		g6={1},  -- Anti-Sit
-		g7={1},  -- Anti-Slow
-		g8={2},  -- Подсветка
-		g9={2},  -- Взгляд
-		g10={3}, -- Car NoClip
-		g11={1,2}, -- Телепорт
-		g12={1}, -- Невидимость
-		g13={1}, -- Скор.
-		g14={1}, -- Прыж.
-		g15={3}, -- Полёт
-		r1={3},  -- Настройки
+		g1={1},
+		g2={1},
+		g3={1},
+		g4={1},
+		g5={3},
+		g6={1},
+		g7={1},
+		g8={2},
+		g9={2},
+		g10={3},
+		g11={1,2},
+		g12={1},
+		g13={1},
+		g14={1},
+		g15={3},
+		r1={3},
 	}
 	local function inTab(k)
 		if not ui.tabs then return true end
@@ -1711,13 +1711,13 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	new("TextLabel",{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,0,26),BackgroundTransparency=1,Text="Дизайн меню: тяни кнопки слева пальцем. Крестик - сохранить и выйти.",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},dp)
 	local tabsF=new("Frame",{Position=UDim2.fromOffset(8,36),Size=UDim2.new(1,-16,0,28),BackgroundTransparency=1},dp)
 	new("UIListLayout",{Padding=UDim.new(0,4),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},tabsF)
-	local body=new("ScrollingFrame",{Position=UDim2.fromOffset(8,70),Size=UDim2.new(1,-16,1,-116),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},dp)
+	local dbody=new("ScrollingFrame",{Position=UDim2.fromOffset(8,70),Size=UDim2.new(1,-16,1,-116),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},dp)
 	local pages,tabB={},{}
 	local names={"Цвета","Иконка","Фон","Размер","Кнопки","Стиль"}
 	for i,n in ipairs(names)do
 		tabB[i]=btn(tabsF,i,n,43,28)
 		tabB[i].TextSize=10
-		local f=new("Frame",{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},body)
+		local f=new("Frame",{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},dbody)
 		new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},f)
 		pages[i]=f
 		C(tabB[i].MouseButton1Click:Connect(function()showTab(i)end))
@@ -2062,6 +2062,3 @@ end))
 capture()
 bindSpeedWatch(hum())
 paint()
-```[cite: 3]
-
-Хочешь, чтобы при включённых вкладках панель вкладок была сверху горизонтально (как на скриншоте) или оставить слева вертикально?
