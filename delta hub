@@ -541,6 +541,7 @@ end
 
 local invisBusy = false
 local invisReset
+local requestInvis
 local function cleanupInvisChair()
 	local ch = workspace:FindFirstChild("invischair")
 	if ch then ch:Destroy() end
@@ -582,9 +583,10 @@ local function paintInvBtn()
 	end
 end
 
--- ===== Невидимость: персонаж уходит глубоко под карту =====
+-- ===== Невидимость: настоящий персонаж внизу, ты управляешь копией на карте =====
 local invisActual = false
-local invisHome, invisPlat, invisGhost, invisLoop, invisCamLoop, invisDied
+local invisSwapping = false
+local invisHome, invisReal, invisFake, invisPlat, invisLoop, invisDiedConn
 
 -- глубина: почти у "пола смерти", но выше него, и заведомо ниже карты
 local function invisDepth(homeY)
@@ -596,13 +598,13 @@ end
 
 local function invisStopLoops()
 	if invisLoop then invisLoop:Disconnect() invisLoop = nil end
-	if invisCamLoop then invisCamLoop:Disconnect() invisCamLoop = nil end
-	if invisDied then invisDied:Disconnect() invisDied = nil end
+	if invisDiedConn then invisDiedConn:Disconnect() invisDiedConn = nil end
 end
 
-local function invisDestroyParts()
-	if invisPlat then invisPlat:Destroy() invisPlat = nil end
-	if invisGhost then invisGhost:Destroy() invisGhost = nil end
+local function invisFixCamera()
+	local cam = workspace.CurrentCamera
+	local hm = hum()
+	if cam and hm and cam.CameraType == Enum.CameraType.Custom then cam.CameraSubject = hm end
 end
 
 local function invisOn(c)
@@ -612,82 +614,109 @@ local function invisOn(c)
 	if not (hrp and hm and hm.Health > 0) then return false end
 
 	local home = c:GetPivot()
+	local fp = workspace.FallenPartsDestroyHeight
 	local y = invisDepth(home.Y)
-	local cam = workspace.CurrentCamera
-	invisHome = home
+	local D = home.Y - y
 
-	-- платформа видна только тебе (создана на клиенте) и едет под персонажем
-	invisPlat = new("Part", {
-		Name = "invisplat", Anchored = true, CanCollide = true, Transparency = 1,
-		Size = Vector3.new(80, 4, 80), CFrame = CFrame.new(home.X, y - 2, home.Z)
-	}, workspace)
-	-- невидимая точка, за которой следует камера: ты смотришь на карту сверху, как будто ходишь по ней
-	invisGhost = new("Part", {
-		Name = "invisghost", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
-		Transparency = 1, Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(home.Position + Vector3.new(0, 1.5, 0))
-	}, workspace)
+	local wasArch = c.Archivable
+	c.Archivable = true
+	local fake = c:Clone()
+	c.Archivable = wasArch
+	if not fake then return false end
+	fake.Name = c.Name
+	invisReal, invisFake, invisHome = c, fake, home
+	invisSwapping = true
 
-	hrp.AssemblyLinearVelocity = Vector3.zero
-	hrp.AssemblyAngularVelocity = Vector3.zero
-	c:PivotTo(CFrame.new(home.X, y + 4, home.Z) * (home - home.Position))
-	if cam and cam.CameraType == Enum.CameraType.Custom then cam.CameraSubject = invisGhost end
+	local ok, err = pcall(function()
+		fake.Parent = workspace
+		fake:PivotTo(home)
+		local fhm = fake:WaitForChild("Humanoid", 3)
+		-- настоящий персонаж уходит вниз и стоит на платформе (платформа видна только тебе)
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		c:PivotTo(home - Vector3.new(0, D, 0))
+		invisPlat = new("Part", {
+			Name = "invisplat", Anchored = true, CanCollide = true, Transparency = 1,
+			Size = Vector3.new(80, 4, 80), CFrame = CFrame.new(home.X, y - 3.2 - 2, home.Z)
+		}, workspace)
+		-- управление и камера переходят к копии
+		plr.Character = fake
+		local cam = workspace.CurrentCamera
+		if cam and fhm then cam.CameraSubject = fhm end
+		if bindSpeedWatch then bindSpeedWatch(fhm) end
+		if fhm then
+			invisDiedConn = fhm.Died:Connect(function() requestInvis(false) end)
+		end
+	end)
+	if not ok then
+		invisSwapping = false
+		error(err, 0)
+	end
 
+	-- нижняя точка каждый кадр повторяет верхнюю: позицию, поворот и скорость (прыжки, падения, остановки)
 	invisLoop = RS.Heartbeat:Connect(function()
-		local h = c:FindFirstChild("HumanoidRootPart")
-		if not h or not invisPlat then return end
-		local p = h.Position
-		invisPlat.CFrame = CFrame.new(p.X, y - 2, p.Z)
-		if p.Y < y - 30 then
-			c:PivotTo(CFrame.new(p.X, y + 4, p.Z))
-			h.AssemblyLinearVelocity = Vector3.zero
+		local fh = fake:FindFirstChild("HumanoidRootPart")
+		local rh = c:FindFirstChild("HumanoidRootPart")
+		if not (fh and rh) then return end
+		local cf = fh.CFrame - Vector3.new(0, D, 0)
+		local p = cf.Position
+		if p.Y < fp + 40 then
+			cf = CFrame.new(p.X, fp + 40, p.Z) * (cf - p)
+			p = cf.Position
 		end
+		rh.CFrame = cf
+		rh.AssemblyLinearVelocity = fh.AssemblyLinearVelocity
+		rh.AssemblyAngularVelocity = Vector3.zero
+		if invisPlat then invisPlat.CFrame = CFrame.new(p.X, p.Y - 3.2 - 2, p.Z) end
 	end)
-	invisCamLoop = RS.RenderStepped:Connect(function()
-		local h = c:FindFirstChild("HumanoidRootPart")
-		if h and invisGhost then
-			invisGhost.CFrame = CFrame.new(h.Position.X, home.Y + 1.5, h.Position.Z)
-			local cm = workspace.CurrentCamera
-			if cm and cm.CameraType == Enum.CameraType.Custom and cm.CameraSubject ~= invisGhost then
-				cm.CameraSubject = invisGhost
-			end
-		end
-	end)
-	invisDied = hm.Died:Connect(function() invisReset(false) end)
+	task.delay(.6, function() invisSwapping = false end)
 	return true
 end
 
-local function invisOff(c)
+local function invisOff()
 	invisStopLoops()
-	local cam = workspace.CurrentCamera
-	local hm = c and c:FindFirstChildOfClass("Humanoid")
-	if cam and hm and cam.CameraType == Enum.CameraType.Custom then cam.CameraSubject = hm end
-	if c and invisHome then
-		pcall(function() c:PivotTo(invisHome) end)
-		local hrp = c:FindFirstChild("HumanoidRootPart")
-		if hrp then
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			hrp.AssemblyAngularVelocity = Vector3.zero
-		end
+	local real, fake = invisReal, invisFake
+	local target = invisHome
+	if fake then
+		local fh = fake:FindFirstChild("HumanoidRootPart")
+		if fh then target = fh.CFrame end
 	end
-	invisDestroyParts()
-	invisHome = nil
+	invisSwapping = true
+	if real and real.Parent then
+		if target then pcall(function() real:PivotTo(target) end) end
+		local rh = real:FindFirstChild("HumanoidRootPart")
+		if rh then
+			rh.AssemblyLinearVelocity = Vector3.zero
+			rh.AssemblyAngularVelocity = Vector3.zero
+		end
+		if plr.Character ~= real then plr.Character = real end
+		local cam = workspace.CurrentCamera
+		local rhm = real:FindFirstChildOfClass("Humanoid")
+		if cam and rhm then cam.CameraSubject = rhm end
+		if bindSpeedWatch and rhm then bindSpeedWatch(rhm) end
+	end
+	if fake then fake:Destroy() end
+	if invisPlat then invisPlat:Destroy() invisPlat = nil end
+	invisFake, invisReal, invisHome = nil, nil, nil
+	task.delay(.6, function() invisSwapping = false end)
 end
 
 invisReset = function(restore)
 	invisStopLoops()
-	invisDestroyParts()
+	if invisFake then
+		if plr.Character == invisFake and invisReal and invisReal.Parent then plr.Character = invisReal end
+		invisFake:Destroy()
+	end
+	if invisPlat then invisPlat:Destroy() invisPlat = nil end
+	invisFake, invisReal, invisHome = nil, nil, nil
 	cleanupInvisChair()
-	local cam = workspace.CurrentCamera
-	local hm = hum()
-	if cam and hm and cam.CameraType == Enum.CameraType.Custom then cam.CameraSubject = hm end
-	invisHome = nil
+	invisFixCamera()
 	invisActual = false
 	S.invis = false
 	paintInvBtn()
 end
 
 -- пока идёт переключение, повторные включения игнорируются, выключение принимается всегда
-local function requestInvis(state)
+requestInvis = function(state)
 	state = state and true or false
 	if invisBusy then
 		if not state then S.invis = false end
@@ -706,11 +735,11 @@ local function requestInvis(state)
 				else
 					if not ok then warn("Invis error:", res) end
 					S.invis = false
-					pcall(invisOff, c)
+					pcall(invisOff)
 					invisActual = false
 				end
 			else
-				pcall(invisOff, c)
+				pcall(invisOff)
 				invisActual = false
 			end
 			RS.Heartbeat:Wait()
@@ -1410,6 +1439,7 @@ C(RS.RenderStepped:Connect(function()
 end))
 
 C(plr.CharacterAdded:Connect(function(c)
+	if invisSwapping then return end
 	local h = c:WaitForChild("Humanoid")
 	task.wait(.1)
 	table.clear(saved)
@@ -1459,7 +1489,7 @@ local function shutdown()
 	restoreNoclip()
 	killFly()
 	stopSpec()
-	if invisActual then pcall(invisOff, plr.Character) end
+	if invisActual then pcall(invisOff) end
 	invisReset(true)
 	for _, p in ipairs(P:GetPlayers()) do clr1(p) end
 	for p in pairs(beams) do clrB(p) end
