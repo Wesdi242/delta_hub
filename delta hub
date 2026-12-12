@@ -624,14 +624,7 @@ local function mkEsp(p)
 	return o
 end
 local function syncHighlight(o,c,active)
-	if not active or not c then
-		if o.hl then o.hl:Destroy() o.hl=nil end
-		return
-	end
-	if not o.hl or not o.hl.Parent or o.hl.Adornee~=c then
-		if o.hl then o.hl:Destroy() end
-		o.hl=new("Highlight",{Name="DHL",FillColor=ESPC,OutlineColor=Color3.fromRGB(255,235,240),FillTransparency=.58,OutlineTransparency=.08,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,Adornee=c},c)
-	end
+	if o.hl then o.hl:Destroy() o.hl=nil end
 end
 local function hideVisualsOnly(o)
 	setBoxVis(o,false)
@@ -1305,3 +1298,4 @@ end))
 capture()
 bindSpeedWatch(hum())
 paint()
+```[cite: 1]
