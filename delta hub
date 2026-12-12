@@ -1461,15 +1461,25 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 		for _,n in ipairs(t)do if n==ui.tab then return true end end
 		return false
 	end
-	local tabBar=new("Frame",{LayoutOrder=1,Size=UDim2.fromOffset(348,30),BackgroundTransparency=1,Visible=false},holder)
-	new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},tabBar)
-	local tabBtns={}
+	local body=new("Frame",{LayoutOrder=2,AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.fromOffset(0,0),BackgroundTransparency=1},holder)
+	new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},body)
+	grid.Parent=body
+	grid.LayoutOrder=1
+	sp.LayoutOrder=3
+	body.Visible=grid.Visible
+	C(grid:GetPropertyChangedSignal("Visible"):Connect(function()body.Visible=grid.Visible end))
+	local tabBar=new("Frame",{LayoutOrder=0,AutomaticSize=Enum.AutomaticSize.Y,Size=UDim2.fromOffset(100,0),BackgroundTransparency=1,Visible=false},body)
+	new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},tabBar)
+	local tabBtns,tabUI={},{}
 	local function paintTabs()
 		for i,b in ipairs(tabBtns)do
 			local on=ui.tab==i
-			b.BackgroundColor3=on and ACC or OFF
-			b.TextColor3=on and W or OFFTX
+			local u=tabUI[i]
+			b.BackgroundColor3=on and OFFST or OFF
 			b.BackgroundTransparency=(NOBG and not on)and 1 or .1
+			u.l.TextColor3=on and W or OFFTX
+			u.bar.BackgroundColor3=ACC
+			u.bar.Visible=on
 		end
 	end
 	local function applyHidden(design)
@@ -1478,22 +1488,32 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			local s=shields[k]
 			if s then s.BackgroundTransparency=(design and ui.hid[k])and .4 or 1 end
 		end
+		if not design then
+			local want=ui.free and not ui.tabs
+			if want and not freeOn then enterFree()
+			elseif not want and freeOn then leaveFree()end
+		end
+		glay.FillDirectionMaxCells=ui.tabs and 2 or 3
 		if not freeOn then
-			local h=234
+			local w,h=348,234
 			if ui.tabs and not design then
 				local n=0
 				for _,r in pairs(reg)do if r.home==grid and r.c.Visible then n=n+1 end end
-				local rows=math.max(1,math.ceil(n/3))
-				h=rows*34+(rows-1)*6
+				local rows=math.max(1,math.ceil(n/2))
+				w,h=230,rows*34+(rows-1)*6
 			end
-			grid.Size=UDim2.fromOffset(348,h)
+			grid.Size=UDim2.fromOffset(w,h)
 		end
 	end
 	for i,n in ipairs(TABN)do
-		local b=new("TextButton",{LayoutOrder=i,Size=UDim2.fromOffset(112,30),BackgroundColor3=OFF,BackgroundTransparency=.1,Text=n,Font=Enum.Font.GothamBold,TextSize=12,TextColor3=OFFTX,AutoButtonColor=false},tabBar)
+		local b=new("TextButton",{LayoutOrder=i,Size=UDim2.fromOffset(100,34),BackgroundColor3=OFF,BackgroundTransparency=.1,Text="",AutoButtonColor=false},tabBar)
 		round(b,10)
 		stroke(b,OFFST)
+		local bar=new("Frame",{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,5,.5,0),Size=UDim2.fromOffset(3,16),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
+		round(bar,2)
+		local l=new("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(15,0),Size=UDim2.new(1,-18,1,0),Text=n,Font=Enum.Font.GothamSemibold,TextSize=12,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},b)
 		tabBtns[i]=b
+		tabUI[i]={bar=bar,l=l}
 		C(b.MouseButton1Click:Connect(function()
 			ui.tab=i
 			paintTabs()
@@ -1501,11 +1521,8 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			save()
 		end))
 	end
-	grid.LayoutOrder=2
-	sp.LayoutOrder=3
 	C(RS.RenderStepped:Connect(function()
 		tabBar.Visible=(ui.tabs==true and grid.Visible and not dsg)
-		if ui.tabs then tabBar.Size=UDim2.fromOffset(348,30)end
 	end))
 	local function applyAll(noTheme)
 		if not noTheme then applyTheme()end
