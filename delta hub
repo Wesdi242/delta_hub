@@ -86,7 +86,8 @@ local layout={}
 local FILE="DeltaHub_layout.json"
 pcall(function()
 	if isfile and isfile(FILE)then
-		local t=HS:JSONDecode(readfile(FILE))
+		local raw=readfile(FILE)
+		local t=type(raw)=="string"and HS:JSONDecode(raw)
 		if type(t)=="table"then layout=t end
 	end
 end)
@@ -620,7 +621,7 @@ local function mkEsp(p)
 	local hb=new("Frame",{BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=.35,BorderSizePixel=0,Visible=false},espL)
 	local hf=new("Frame",{Name="F",AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.fromScale(1,1),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(80,255,120)},hb)
 	local tag,tagLbl=mkFarTag(p)
-	local o={hl=nil,tag=tag,tagLbl=tagLbl,boxEdges=boxEdges,hb=hb,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
+	local o={hl=nil,tag=tag,tagLbl=tagLbl,boxEdges=boxEdges,hb=hb,hf=hf,nm=mkTxt(W),ds=mkTxt(Color3.fromRGB(135,198,255)),ln={}}
 	for i=1,14 do
 		o.ln[i]=new("Frame",{AnchorPoint=Vector2.new(.5,.5),BackgroundColor3=SKC,BorderSizePixel=0,Visible=false},espL)
 	end
@@ -703,8 +704,11 @@ local function espStep()
 						local fr=math.clamp(hp/mh,0,1)
 						o.hb.Position=UDim2.fromOffset(rx0+3,ry0+2)
 						o.hb.Size=UDim2.fromOffset(3,math.max(2,rbh-4))
-						o.hb.F.Size=UDim2.fromScale(1,fr)
-						o.hb.F.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
+						local bar=o.hf or o.hb:FindFirstChild("F")
+						if bar then
+							bar.Size=UDim2.fromScale(1,fr)
+							bar.BackgroundColor3=Color3.fromRGB(255,70,70):Lerp(Color3.fromRGB(80,255,120),fr)
+						end
 						o.hb.Visible=true
 					else
 						setBoxVis(o,false)
@@ -1144,7 +1148,7 @@ local function ctl(on)
 end
 local function shutdown()
 	local ws,wj,wsit=S.speed,S.jump,S.sit
-	S.speed,S.jump,S.sit,S.noclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false
+	S.speed,S.jump,S.inf,S.sit,S.noclip,S.cnoclip,S.fly,S.esp,S.look,S.invisPad,S.invis,S.slow=false,false,false,false,false,false,false,false,false,false,false,false
 	if editing then
 		editing=false
 		dragB=nil
@@ -1256,7 +1260,8 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	local ui={sc=1,ic=46,rad=10,gw=348,gh=276,bgOn=false,bgTr=.2,pos={},hid={},free=false,tabs=false,tab=1}
 	pcall(function()
 		if isfile and isfile(UIF)then
-			local t=HS:JSONDecode(readfile(UIF))
+			local raw=readfile(UIF)
+			local t=type(raw)=="string"and HS:JSONDecode(raw)
 			if type(t)=="table"then for k,v in pairs(t)do ui[k]=v end end
 		end
 	end)
@@ -1286,8 +1291,11 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			return Color3.fromRGB(math.clamp(t[1],0,255),math.clamp(t[2],0,255),math.clamp(t[3],0,255))
 		end
 	end
+	local function closeC(a,b)
+		return math.abs(a.R-b.R)<.004 and math.abs(a.G-b.G)<.004 and math.abs(a.B-b.B)<.004
+	end
 	local function mapc(c,nw)
-		for i=1,7 do if c==cur[i]then return nw[i]end end
+		for i=1,7 do if closeC(c,cur[i])then return nw[i]end end
 	end
 	local function rc(o,nw)
 		if o:GetAttribute("fix")then return end
@@ -1313,7 +1321,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 			t[3]=bc
 			for _=1,3 do
 				local dup=false
-				for _,i in ipairs({1,2,4,5,6,7})do if t[3]==t[i]then dup=true end end
+				for _,i in ipairs({1,2,4,5,6,7})do if closeC(t[3],t[i])then dup=true end end
 				if not dup then break end
 				t[3]=Color3.fromRGB(math.floor(t[3].R*255+.5),math.floor(t[3].G*255+.5),math.min(254,math.floor(t[3].B*255+.5))+1)
 			end
