@@ -1339,7 +1339,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	local function enterFree()
 		if freeOn then return end
 		local dp0=defPos()
-		glay.Enabled=false
+		glay.Parent=nil
 		hlay.Padding=UDim.new(0,0)
 		for k,r in pairs(reg)do
 			local c=r.c
@@ -1356,7 +1356,7 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	local function leaveFree()
 		if not freeOn then return end
 		for _,r in pairs(reg)do r.c.Parent=r.home end
-		glay.Enabled=true
+		glay.Parent=grid
 		hlay.Padding=UDim.new(0,6)
 		grid.Size=UDim2.fromOffset(348,234)
 		freeOn=false
@@ -1629,7 +1629,8 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 		showSet(false)
 		tabcur=nil
 		holder.Visible=true
-		enterFree()
+		local okf,errf=pcall(enterFree)
+		if not okf then warn("DeltaHub: "..tostring(errf))end
 		editing=true
 		for k in pairs(hold)do hold[k]=false end
 		for _,p in pairs(pbtn)do p.held(false)end
