@@ -1193,6 +1193,507 @@ C(UIS.InputChanged:Connect(function(i)
 end))
 C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 
+;(function()
+	local UIF="DeltaHub_ui.json"
+	local ui={sc=1,ic=46,rad=10,gw=348,gh=276,bgOn=false,bgTr=.2,pos={},hid={},free=false}
+	pcall(function()
+		if isfile and isfile(UIF)then
+			local t=HS:JSONDecode(readfile(UIF))
+			if type(t)=="table"then for k,v in pairs(t)do ui[k]=v end end
+		end
+	end)
+	if type(ui.pos)~="table"then ui.pos={} end
+	if type(ui.hid)~="table"then ui.hid={} end
+	ui.sc=math.clamp(tonumber(ui.sc)or 1,.5,2)
+	ui.ic=math.clamp(tonumber(ui.ic)or 46,28,90)
+	ui.rad=math.clamp(tonumber(ui.rad)or 10,0,20)
+	ui.gw=math.clamp(tonumber(ui.gw)or 348,200,700)
+	ui.gh=math.clamp(tonumber(ui.gh)or 276,100,560)
+	ui.bgTr=math.clamp(tonumber(ui.bgTr)or .2,0,.95)
+	local function save()
+		pcall(function()if writefile then writefile(UIF,HS:JSONEncode(ui))end end)
+	end
+
+	-- ===== тема =====
+	local WH=Color3.new(1,1,1)
+	local def7={ACC,ACC2,OFF,OFFST,DOT,OFFTX,Color3.fromRGB(16,18,25)}
+	local cur=def7
+	local showTab,curTab
+	local function derive(a,b)
+		return {a,a:Lerp(WH,.18),b:Lerp(WH,.045),b:Lerp(WH,.16),b:Lerp(WH,.30),b:Lerp(WH,.76),b}
+	end
+	local function toC(t)
+		if type(t)=="table"and tonumber(t[1])and tonumber(t[2])and tonumber(t[3])then
+			return Color3.fromRGB(math.clamp(t[1],0,255),math.clamp(t[2],0,255),math.clamp(t[3],0,255))
+		end
+	end
+	local function mapc(c,nw)
+		for i=1,7 do if c==cur[i]then return nw[i]end end
+	end
+	local function rc(o,nw)
+		if o:GetAttribute("fix")then return end
+		if o:IsA("GuiObject")then
+			local n=mapc(o.BackgroundColor3,nw)
+			if n then o.BackgroundColor3=n end
+		end
+		if o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox")then
+			local n=mapc(o.TextColor3,nw)
+			if n then o.TextColor3=n end
+		elseif o:IsA("UIStroke")then
+			local n=mapc(o.Color,nw)
+			if n then o.Color=n end
+		end
+		for _,c in ipairs(o:GetChildren())do rc(c,nw)end
+	end
+	local function applyTheme()
+		local a,b=toC(ui.acc),toC(ui.bg)
+		local nw=(a or b)and derive(a or def7[1],b or def7[7])or def7
+		for _,c in ipairs(gui:GetChildren())do
+			if c~=espL and c~=pad then rc(c,nw)end
+		end
+		ACC,ACC2,OFF,OFFST,DOT,OFFTX=nw[1],nw[2],nw[3],nw[4],nw[5],nw[6]
+		cur=nw
+		paint()
+		paintLookBtn()
+		paintInvBtn()
+		if showTab then showTab(curTab)end
+	end
+
+	-- ===== иконка и фон =====
+	local scs={}
+	for _,o in ipairs({qb,ep,tpP})do scs[#scs+1]=new("UIScale",{Scale=ui.sc},o)end
+	local logo
+	for _,c in ipairs(handle:GetChildren())do if c:IsA("Frame")then logo=c end end
+	local hcor=handle:FindFirstChildOfClass("UICorner")
+	local himg=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Crop,Visible=false,ZIndex=7},handle)
+	new("UICorner",{CornerRadius=UDim.new(1,0)},himg)
+	local bgF=new("Frame",{BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=ui.bgTr,Visible=false,ZIndex=4},gui)
+	local bgC=new("UICorner",{CornerRadius=UDim.new(0,12)},bgF)
+	stroke(bgF,OFFST)
+	local bgI=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ScaleType=Enum.ScaleType.Crop,Visible=false,ZIndex=1},bgF)
+	local bgIC=new("UICorner",{CornerRadius=UDim.new(0,12)},bgI)
+	local function iconApply(a)
+		if a then himg.Image=a himg.Visible=true if logo then logo.Visible=false end
+		else himg.Visible=false if logo then logo.Visible=true end end
+	end
+	local function bgApply(a)
+		if a then bgI.Image=a bgI.Visible=true else bgI.Visible=false end
+	end
+	local function resolve(src,file,reuse)
+		local s=tostring(src or""):match("^%s*(.-)%s*$")
+		if s==""then return nil,"пусто"end
+		local id=s:match("^rbxassetid://(%d+)$")or s:match("^(%d+)$")
+		if id then return"rbxassetid://"..id end
+		local ca=getcustomasset or getsynasset
+		if s:match("^https?://")then
+			if not(ca and writefile)then return nil,"экзекутор без getcustomasset"end
+			if reuse and isfile and isfile(file)then
+				local ok,res=pcall(ca,file)
+				if ok and res then return res end
+			end
+			local ok,data=pcall(function()return game:HttpGet(s)end)
+			if not ok or type(data)~="string"or #data<64 then return nil,"не скачалось"end
+			local ok2,res=pcall(function()writefile(file,data)return ca(file)end)
+			if ok2 and res then return res end
+			return nil,"ошибка записи"
+		end
+		if ca and isfile and isfile(s)then
+			local ok,res=pcall(ca,s)
+			if ok and res then return res end
+		end
+		return nil,"нужна ссылка http(s) или ID"
+	end
+
+	-- ===== реестр кнопок меню =====
+	local reg={}
+	for _,c in ipairs(grid:GetChildren())do if c:IsA("GuiObject")then reg["g"..c.LayoutOrder]={c=c,home=grid}end end
+	for _,c in ipairs(row:GetChildren())do if c:IsA("GuiObject")then reg["r"..c.LayoutOrder]={c=c,home=row}end end
+	local order={}
+	for k in pairs(reg)do order[#order+1]=k end
+	table.sort(order,function(a,b)
+		local ra,rb=reg[a],reg[b]
+		local ga,gb=ra.home==grid and 1 or 0,rb.home==grid and 1 or 0
+		if ga~=gb then return ga<gb end
+		return ra.c.LayoutOrder<rb.c.LayoutOrder
+	end)
+	local function nameOf(k)
+		local t=reg[k].c:FindFirstChildOfClass("TextLabel")
+		return t and t.Text or k
+	end
+	local function defPos()
+		local d,gi={},0
+		for _,k in ipairs(order)do
+			local r=reg[k]
+			if r.home==grid then
+				d[k]={x=(gi%3)*118,y=42+math.floor(gi/3)*40}
+				gi=gi+1
+			else
+				d[k]={x=r.c.LayoutOrder*114,y=0}
+			end
+		end
+		return d
+	end
+	local glay=grid:FindFirstChildOfClass("UIGridLayout")
+	local hlay=holder:FindFirstChildOfClass("UIListLayout")
+	local freeOn,moved,dsg=false,false,false
+	local function enterFree()
+		if freeOn then return end
+		local dp0=defPos()
+		glay.Enabled=false
+		hlay.Padding=UDim.new(0,0)
+		for k,r in pairs(reg)do
+			local c=r.c
+			if r.home==grid then c.Size=UDim2.fromOffset(112,34)end
+			c.Parent=grid
+			local sv=ui.pos[k]
+			local x,y=dp0[k].x,dp0[k].y
+			if type(sv)=="table"and tonumber(sv.x)and tonumber(sv.y)then x,y=sv.x,sv.y end
+			c.Position=UDim2.fromOffset(x,y)
+		end
+		grid.Size=UDim2.fromOffset(ui.gw,ui.gh)
+		freeOn=true
+	end
+	local function leaveFree()
+		if not freeOn then return end
+		for _,r in pairs(reg)do r.c.Parent=r.home end
+		glay.Enabled=true
+		hlay.Padding=UDim.new(0,6)
+		grid.Size=UDim2.fromOffset(348,234)
+		freeOn=false
+	end
+	local shields={}
+	local function applyHidden(design)
+		for k,r in pairs(reg)do
+			r.c.Visible=design or not ui.hid[k]
+			local s=shields[k]
+			if s then s.BackgroundTransparency=(design and ui.hid[k])and .4 or 1 end
+		end
+	end
+	local function applyAll(noTheme)
+		if not noTheme then applyTheme()end
+		for _,s in ipairs(scs)do s.Scale=ui.sc end
+		handle.Size=UDim2.fromOffset(ui.ic,ui.ic)
+		if hcor then hcor.CornerRadius=UDim.new(0,ui.ic/2)end
+		for _,r in pairs(reg)do
+			local cr=r.c:FindFirstChildOfClass("UICorner")
+			if cr then cr.CornerRadius=UDim.new(0,ui.rad)end
+		end
+		for _,o in ipairs({ep,tpP,sp})do
+			local cr=o:FindFirstChildOfClass("UICorner")
+			if cr then cr.CornerRadius=UDim.new(0,ui.rad+2)end
+		end
+		bgC.CornerRadius=UDim.new(0,ui.rad+2)
+		bgIC.CornerRadius=UDim.new(0,ui.rad+2)
+		bgF.BackgroundTransparency=ui.bgTr
+		if freeOn then grid.Size=UDim2.fromOffset(ui.gw,ui.gh)end
+	end
+	C(RS.RenderStepped:Connect(function()
+		local on=ui.bgOn and qb.Visible and holder.Visible
+		bgF.Visible=on and true or false
+		if on then
+			local ap,az=holder.AbsolutePosition,holder.AbsoluteSize
+			local m=6*ui.sc
+			bgF.Position=UDim2.fromOffset(ap.X-m,ap.Y-m)
+			bgF.Size=UDim2.fromOffset(az.X+2*m,az.Y+2*m)
+		end
+	end))
+
+	-- ===== перетаскивание кнопок =====
+	local dragK,dS,dP
+	for k,r in pairs(reg)do
+		local s=new("TextButton",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.new(0,0,0),BackgroundTransparency=1,Text="",AutoButtonColor=false,Visible=false,ZIndex=30},r.c)
+		s:SetAttribute("fix",true)
+		local sst=stroke(s,W,1)
+		sst.Transparency=.55
+		sst.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+		shields[k]=s
+		C(s.InputBegan:Connect(function(i)
+			if dsg and ptr(i)then
+				dragK=k
+				dS=i.Position
+				dP=Vector2.new(r.c.Position.X.Offset,r.c.Position.Y.Offset)
+			end
+		end))
+	end
+	C(UIS.InputChanged:Connect(function(i)
+		if dragK and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
+			local sc=ui.sc
+			local d=i.Position-dS
+			local c=reg[dragK].c
+			local sz=c.AbsoluteSize
+			local x=math.clamp(dP.X+d.X/sc,0,math.max(0,ui.gw-sz.X/sc))
+			local y=math.clamp(dP.Y+d.Y/sc,0,math.max(0,ui.gh-sz.Y/sc))
+			c.Position=UDim2.fromOffset(math.floor(x),math.floor(y))
+			moved=true
+		end
+	end))
+	C(UIS.InputEnded:Connect(function(i)if dragK and ptr(i)then dragK=nil end end))
+
+	-- ===== панель дизайнера =====
+	local function lbl(p,o,txt,h)
+		return new("TextLabel",{LayoutOrder=o,Size=UDim2.new(1,0,0,h or 18),BackgroundTransparency=1,Text=txt,TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},p)
+	end
+	local function btn(p,o,txt,w,h,fg)
+		local b=new("TextButton",{LayoutOrder=o,Size=UDim2.fromOffset(w,h),BackgroundColor3=OFF,Text=txt,Font=Enum.Font.GothamBold,TextSize=11,TextColor3=fg or OFFTX,AutoButtonColor=false},p)
+		round(b,8)
+		stroke(b,OFFST)
+		return b
+	end
+	local VAL=Color3.fromRGB(135,198,255)
+	local refresh={}
+	local function stepper(p,o,label,get,setf,step,lo,hi,fmt)
+		local r=new("Frame",{LayoutOrder=o,Size=UDim2.new(1,0,0,32),BackgroundTransparency=1},p)
+		new("TextLabel",{Size=UDim2.new(1,-120,1,0),BackgroundTransparency=1,Text=label,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},r)
+		local m=btn(r,0,"-",30,28)
+		m.AnchorPoint=Vector2.new(1,.5)
+		m.Position=UDim2.new(1,-84,.5,0)
+		local v=new("TextLabel",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-38,.5,0),Size=UDim2.fromOffset(44,28),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextSize=12,TextColor3=VAL},r)
+		local pl=btn(r,0,"+",30,28)
+		pl.AnchorPoint=Vector2.new(1,.5)
+		pl.Position=UDim2.new(1,-4,.5,0)
+		local function show()v.Text=fmt and fmt(get())or tostring(get())end
+		local function bump(d)
+			local n=math.floor((get()+d*step)*100+.5)/100
+			setf(math.clamp(n,lo,hi))
+			show()
+		end
+		C(m.MouseButton1Click:Connect(function()bump(-1)end))
+		C(pl.MouseButton1Click:Connect(function()bump(1)end))
+		show()
+		refresh[#refresh+1]=show
+	end
+	local function swatches(p,o,list,onpick)
+		local f=new("Frame",{LayoutOrder=o,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1},p)
+		new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,Wraps=true,SortOrder=Enum.SortOrder.LayoutOrder},f)
+		for i,c in ipairs(list)do
+			local b=new("TextButton",{LayoutOrder=i,Size=UDim2.fromOffset(30,30),BackgroundColor3=Color3.fromRGB(c[1],c[2],c[3]),Text="",AutoButtonColor=false},f)
+			b:SetAttribute("fix",true)
+			round(b,15)
+			local sst=stroke(b,W,1)
+			sst.Transparency=.6
+			sst.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+			C(b.MouseButton1Click:Connect(function()onpick(c)end))
+		end
+	end
+	local function hexBox(p,o,label,onset)
+		local r=new("Frame",{LayoutOrder=o,Size=UDim2.new(1,0,0,32),BackgroundTransparency=1},p)
+		new("TextLabel",{Size=UDim2.new(1,-100,1,0),BackgroundTransparency=1,Text=label,Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},r)
+		local tb=new("TextBox",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-4,.5,0),Size=UDim2.fromOffset(88,28),BackgroundColor3=Color3.fromRGB(16,18,25),Text="",PlaceholderText="#RRGGBB",TextColor3=VAL,Font=Enum.Font.GothamBold,TextSize=12,ClearTextOnFocus=false},r)
+		round(tb,6)
+		C(tb.FocusLost:Connect(function()
+			local h=tb.Text:match("^#?(%x%x%x%x%x%x)$")
+			if h then onset({tonumber(h:sub(1,2),16),tonumber(h:sub(3,4),16),tonumber(h:sub(5,6),16)})end
+		end))
+	end
+	local function imgSection(p,o,title,key,file,apply)
+		lbl(p,o,title,16).Font=Enum.Font.GothamBold
+		local tb=new("TextBox",{LayoutOrder=o+1,Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(16,18,25),Text=ui[key]or"",PlaceholderText="Ссылка на картинку или ID",TextColor3=VAL,Font=Enum.Font.Gotham,TextSize=11,ClearTextOnFocus=false,ClipsDescendants=true},p)
+		round(tb,6)
+		local br=new("Frame",{LayoutOrder=o+2,Size=UDim2.new(1,0,0,30),BackgroundTransparency=1},p)
+		new("UIListLayout",{Padding=UDim.new(0,6),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},br)
+		local ap=btn(br,1,"Применить",120,30,W)
+		ap.BackgroundColor3=ACC
+		local rm=btn(br,2,"Убрать",90,30,RED)
+		local st=lbl(p,o+3,"Прямая ссылка на .png/.jpg или ID картинки",28)
+		C(ap.MouseButton1Click:Connect(function()
+			st.Text="Загрузка..."
+			task.spawn(function()
+				local a,e=resolve(tb.Text,file,false)
+				if a then
+					ui[key]=tb.Text
+					apply(a)
+					st.Text="Готово"
+					save()
+				else
+					st.Text="Ошибка: "..tostring(e)
+				end
+			end)
+		end))
+		C(rm.MouseButton1Click:Connect(function()
+			ui[key]=nil
+			tb.Text=""
+			apply(nil)
+			st.Text="Убрано"
+			save()
+		end))
+	end
+
+	local dp=new("Frame",{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,72),Size=UDim2.new(0,300,1,-84),BackgroundColor3=Color3.fromRGB(16,18,25),BackgroundTransparency=.04,Visible=false,Active=true,ZIndex=20},gui)
+	round(dp,12)
+	stroke(dp,OFFST)
+	new("TextLabel",{Position=UDim2.fromOffset(10,6),Size=UDim2.new(1,-20,0,26),BackgroundTransparency=1,Text="Дизайн меню: тяни кнопки слева пальцем. Крестик - сохранить и выйти.",TextWrapped=true,Font=Enum.Font.Gotham,TextSize=10,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left},dp)
+	local tabsF=new("Frame",{Position=UDim2.fromOffset(8,36),Size=UDim2.new(1,-16,0,28),BackgroundTransparency=1},dp)
+	new("UIListLayout",{Padding=UDim.new(0,4),FillDirection=Enum.FillDirection.Horizontal,SortOrder=Enum.SortOrder.LayoutOrder},tabsF)
+	local body=new("ScrollingFrame",{Position=UDim2.fromOffset(8,70),Size=UDim2.new(1,-16,1,-116),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},dp)
+	local pages,tabB={},{}
+	local names={"Цвета","Иконка","Фон","Размер","Кнопки"}
+	for i,n in ipairs(names)do
+		tabB[i]=btn(tabsF,i,n,52,28)
+		tabB[i].TextSize=10
+		local f=new("Frame",{Size=UDim2.new(1,-6,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=false},body)
+		new("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},f)
+		pages[i]=f
+		C(tabB[i].MouseButton1Click:Connect(function()showTab(i)end))
+	end
+	curTab=1
+	showTab=function(i)
+		curTab=i
+		for j=1,#pages do
+			pages[j].Visible=j==i
+			tabB[j].BackgroundColor3=j==i and ACC or OFF
+			tabB[j].TextColor3=j==i and W or OFFTX
+		end
+	end
+
+	-- вкладка 1: цвета
+	do
+		local p=pages[1]
+		local function setAcc(c)ui.acc=c applyAll()save()end
+		local function setBg(c)ui.bg=c applyAll()save()end
+		lbl(p,1,"Цвет кнопок (акцент)",16).Font=Enum.Font.GothamBold
+		swatches(p,2,{{64,150,255},{138,99,255},{46,204,113},{255,99,99},{255,159,67},{255,105,180},{0,206,209},{250,204,21},{148,163,184}},setAcc)
+		hexBox(p,3,"Акцент HEX",setAcc)
+		lbl(p,4,"Цвет фона меню",16).Font=Enum.Font.GothamBold
+		swatches(p,5,{{16,18,25},{0,0,0},{28,28,34},{20,24,40},{30,16,40},{14,32,26},{40,18,18}},setBg)
+		hexBox(p,6,"Фон HEX",setBg)
+		local rb=btn(p,7,"Сбросить цвета",140,30,RED)
+		C(rb.MouseButton1Click:Connect(function()ui.acc=nil ui.bg=nil applyAll()save()end))
+	end
+	-- вкладка 2: иконка
+	do
+		local p=pages[2]
+		imgSection(p,1,"Своя картинка в круглой иконке","ics","DeltaHub_icon.png",iconApply)
+		stepper(p,10,"Размер иконки",function()return ui.ic end,function(n)ui.ic=n applyAll(true)end,2,28,90)
+	end
+	-- вкладка 3: фон
+	do
+		local p=pages[3]
+		local tg=btn(p,1,"",200,30,W)
+		local function showTg()
+			tg.Text=ui.bgOn and"Фон меню: ВКЛ"or"Фон меню: ВЫКЛ"
+			tg.BackgroundColor3=ui.bgOn and ACC or OFF
+			tg.TextColor3=ui.bgOn and W or OFFTX
+		end
+		C(tg.MouseButton1Click:Connect(function()ui.bgOn=not ui.bgOn showTg()end))
+		refresh[#refresh+1]=showTg
+		showTg()
+		stepper(p,2,"Прозрачность фона",function()return ui.bgTr end,function(n)ui.bgTr=n applyAll(true)end,.05,0,.95,function(v)return math.floor(v*100+.5).."%"end)
+		imgSection(p,3,"Картинка на фон меню","bgs","DeltaHub_bg.png",bgApply)
+	end
+	-- вкладка 4: размер
+	do
+		local p=pages[4]
+		stepper(p,1,"Масштаб меню",function()return ui.sc end,function(n)ui.sc=n applyAll(true)end,.1,.5,2,function(v)return math.floor(v*100+.5).."%"end)
+		stepper(p,2,"Ширина области",function()return ui.gw end,function(n)ui.gw=n moved=true applyAll(true)end,20,200,700)
+		stepper(p,3,"Высота области",function()return ui.gh end,function(n)ui.gh=n moved=true applyAll(true)end,20,100,560)
+		stepper(p,4,"Скругление",function()return ui.rad end,function(n)ui.rad=n applyAll(true)end,2,0,20)
+		lbl(p,5,"Ширина и высота - это область, где можно расставлять кнопки.",28)
+	end
+	-- вкладка 5: кнопки
+	do
+		local p=pages[5]
+		lbl(p,1,"Скрой ненужные кнопки. Кнопка Настройки скрыться не может.",28)
+		for i,k in ipairs(order)do
+			local r=new("Frame",{LayoutOrder=i+1,Size=UDim2.new(1,0,0,30),BackgroundTransparency=1},p)
+			new("TextLabel",{Size=UDim2.new(1,-90,1,0),BackgroundTransparency=1,Text=nameOf(k),Font=Enum.Font.GothamSemibold,TextSize=11,TextColor3=OFFTX,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},r)
+			local b=btn(r,0,"",82,26)
+			b.AnchorPoint=Vector2.new(1,.5)
+			b.Position=UDim2.new(1,-2,.5,0)
+			local function show()
+				if k=="r1"then b.Text="всегда"else b.Text=ui.hid[k]and"Показать"or"Скрыть"end
+			end
+			C(b.MouseButton1Click:Connect(function()
+				if k=="r1"then return end
+				if ui.hid[k]then ui.hid[k]=nil else ui.hid[k]=true end
+				show()
+				applyHidden(dsg)
+			end))
+			refresh[#refresh+1]=show
+			show()
+		end
+	end
+	showTab(1)
+
+	-- кнопки внизу и крестик
+	local foot=btn(dp,0,"Сбросить всё",270,30,RED)
+	foot.AnchorPoint=Vector2.new(.5,1)
+	foot.Position=UDim2.new(.5,0,1,-8)
+	local dx=new("TextButton",{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,16),Size=UDim2.fromOffset(48,48),BackgroundColor3=Color3.fromRGB(190,50,65),Text="",AutoButtonColor=false,Visible=false,ZIndex=25},gui)
+	round(dx,24)
+	stroke(dx,W,1.5).Transparency=.5
+	icon(dx,"close",W,.55)
+
+	local function openD()
+		if editing or dsg then return end
+		dsg=true
+		showSet(false)
+		tabcur=nil
+		holder.Visible=true
+		enterFree()
+		editing=true
+		for k in pairs(hold)do hold[k]=false end
+		for _,p in pairs(pbtn)do p.held(false)end
+		pad.Visible=false
+		ed.BackgroundTransparency=.8
+		ed.Visible=true
+		for _,s in pairs(shields)do s.Visible=true end
+		applyHidden(true)
+		dp.Visible=true
+		dx.Visible=true
+		ctl(false)
+		paint()
+	end
+	local function closeD()
+		if not dsg then return end
+		dsg=false
+		dragK=nil
+		editing=false
+		ed.Visible=false
+		ed.BackgroundTransparency=.5
+		dp.Visible=false
+		dx.Visible=false
+		for _,s in pairs(shields)do s.Visible=false end
+		if moved or ui.free then
+			ui.free=true
+			for k,r in pairs(reg)do ui.pos[k]={x=r.c.Position.X.Offset,y=r.c.Position.Y.Offset}end
+		else
+			leaveFree()
+		end
+		applyHidden(false)
+		save()
+		ctl(true)
+		paint()
+	end
+	C(dx.MouseButton1Click:Connect(closeD))
+	C(foot.MouseButton1Click:Connect(function()
+		ui.acc,ui.bg,ui.ics,ui.bgs=nil,nil,nil,nil
+		ui.sc,ui.ic,ui.rad,ui.gw,ui.gh=1,46,10,348,276
+		ui.bgOn,ui.bgTr=false,.2
+		ui.pos,ui.hid,ui.free={},{},false
+		moved=false
+		leaveFree()
+		enterFree()
+		iconApply(nil)
+		bgApply(nil)
+		applyAll()
+		applyHidden(true)
+		for _,f in ipairs(refresh)do f()end
+		save()
+	end))
+	item(2,"Дизайн меню","Цвета, иконка, фон, размер, кнопки","Открыть",openD)
+
+	-- применяем сохранённое
+	if ui.free then enterFree()end
+	applyAll()
+	applyHidden(false)
+	if ui.ics or ui.bgs then
+		task.spawn(function()
+			if ui.ics then local a=resolve(ui.ics,"DeltaHub_icon.png",true)if a then iconApply(a)end end
+			if ui.bgs then local a=resolve(ui.bgs,"DeltaHub_bg.png",true)if a then bgApply(a)end end
+		end)
+	end
+end)()
+
 local drag,moved,d0,p0=false,false,nil,nil
 C(handle.InputBegan:Connect(function(i)
 	if ptr(i)then
