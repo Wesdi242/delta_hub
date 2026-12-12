@@ -588,6 +588,45 @@ local invisActual = false
 local invisSwapping = false
 local invisHome, invisReal, invisFake, invisPlat, invisLoop, invisDiedConn, invisGhostConn
 local INV_GHOST = .55 -- прозрачность твоей копии (0 = обычная, 1 = совсем не видно)
+local invisSurf, invisAuto, invisHoldId = false, false, 0
+local invisCol = {}
+local invisPPConns = {}
+
+-- кнопка "Взаимод.": настоящий персонаж поднимается к тебе, чтобы сервер видел, что ты рядом с объектом
+local intBtn = new("TextButton", {
+	Size = UDim2.new(1, 0, 0, 34),
+	Position = UDim2.new(0, 0, 1, 6),
+	BackgroundColor3 = OFF,
+	BackgroundTransparency = .1,
+	Text = "Взаимод.",
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = OFFTX,
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 8
+}, invBtn)
+round(intBtn, 12)
+local intStroke = stroke(intBtn, OFFST, 1.5)
+local function refreshIntBtn()
+	intBtn.Visible = invisActual and true or false
+	if invisSurf then
+		intBtn.BackgroundColor3 = ACC
+		intBtn.TextColor3 = W
+		intBtn.Text = "Взаимод.: ВКЛ"
+		intStroke.Color = ACC2
+	else
+		intBtn.BackgroundColor3 = OFF
+		intBtn.TextColor3 = OFFTX
+		intBtn.Text = "Взаимод."
+		intStroke.Color = OFFST
+	end
+end
+C(intBtn.MouseButton1Click:Connect(function()
+	invisSurf = not invisSurf
+	invisAuto = false
+	refreshIntBtn()
+end))
 
 -- глубина: почти у "пола смерти", но выше него, и заведомо ниже карты
 local function invisDepth(homeY)
@@ -601,6 +640,8 @@ local function invisStopLoops()
 	if invisLoop then invisLoop:Disconnect() invisLoop = nil end
 	if invisDiedConn then invisDiedConn:Disconnect() invisDiedConn = nil end
 	if invisGhostConn then invisGhostConn:Disconnect() invisGhostConn = nil end
+	for _, cn in ipairs(invisPPConns) do cn:Disconnect() end
+	table.clear(invisPPConns)
 end
 
 local function invisFixCamera()
@@ -626,6 +667,15 @@ local function invisOn(c)
 	c.Archivable = wasArch
 	if not fake then return false end
 	fake.Name = c.Name
+	for _, q in ipairs(fake:GetDescendants()) do
+		if (q:IsA("LocalScript") or q:IsA("Script")) and q.Name ~= "Animate" and q.Name ~= "RbxCharacterSounds" then
+			q:Destroy()
+		end
+	end
+	table.clear(invisCol)
+	for _, q in ipairs(c:GetDescendants()) do
+		if q:IsA("BasePart") then invisCol[q] = q.CanCollide end
+	end
 	invisReal, invisFake, invisHome = c, fake, home
 	invisSwapping = true
 
@@ -667,7 +717,7 @@ local function invisOn(c)
 		local fh = fake:FindFirstChild("HumanoidRootPart")
 		local rh = c:FindFirstChild("HumanoidRootPart")
 		if not (fh and rh) then return end
-		local cf = fh.CFrame - Vector3.new(0, D, 0)
+		local cf = fh.CFrame - Vector3.new(0, invisSurf and 0 or D, 0)
 		local p = cf.Position
 		if p.Y < fp + 40 then
 			cf = CFrame.new(p.X, fp + 40, p.Z) * (cf - p)
@@ -676,7 +726,29 @@ local function invisOn(c)
 		rh.CFrame = cf
 		rh.AssemblyLinearVelocity = fh.AssemblyLinearVelocity
 		rh.AssemblyAngularVelocity = Vector3.zero
+		if invisSurf then
+			for _, q in ipairs(c:GetDescendants()) do
+				if q:IsA("BasePart") and q.CanCollide then q.CanCollide = false end
+			end
+		end
 		if invisPlat then invisPlat.CFrame = CFrame.new(p.X, p.Y - 3.2 - 2, p.Z) end
+	end)
+	local PPS = game:GetService("ProximityPromptService")
+	invisPPConns[#invisPPConns + 1] = PPS.PromptButtonHoldBegan:Connect(function()
+		invisHoldId = invisHoldId + 1
+		if not invisSurf then
+			invisSurf, invisAuto = true, true
+			refreshIntBtn()
+		end
+	end)
+	invisPPConns[#invisPPConns + 1] = PPS.PromptButtonHoldEnded:Connect(function()
+		local my = invisHoldId
+		task.delay(.7, function()
+			if invisAuto and invisHoldId == my then
+				invisSurf, invisAuto = false, false
+				refreshIntBtn()
+			end
+		end)
 	end)
 	task.delay(.6, function() invisSwapping = false end)
 	return true
@@ -684,6 +756,7 @@ end
 
 local function invisOff()
 	invisStopLoops()
+	invisSurf, invisAuto = false, false
 	local real, fake = invisReal, invisFake
 	local target = invisHome
 	if fake then
@@ -698,9 +771,19 @@ local function invisOff()
 			rh.AssemblyLinearVelocity = Vector3.zero
 			rh.AssemblyAngularVelocity = Vector3.zero
 		end
+		for q, v in pairs(invisCol) do
+			if q.Parent then q.CanCollide = v end
+		end
+		table.clear(invisCol)
 		if plr.Character ~= real then plr.Character = real end
 		local cam = workspace.CurrentCamera
 		local rhm = real:FindFirstChildOfClass("Humanoid")
+		if rhm then
+			rhm.PlatformStand = false
+			rhm.Sit = false
+			rhm.AutoRotate = true
+			pcall(function() rhm:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+		end
 		if cam and rhm then cam.CameraSubject = rhm end
 		if bindSpeedWatch and rhm then bindSpeedWatch(rhm) end
 	end
@@ -712,6 +795,7 @@ end
 
 invisReset = function(restore)
 	invisStopLoops()
+	invisSurf, invisAuto = false, false
 	if invisFake then
 		if plr.Character == invisFake and invisReal and invisReal.Parent then plr.Character = invisReal end
 		invisFake:Destroy()
@@ -723,6 +807,7 @@ invisReset = function(restore)
 	invisActual = false
 	S.invis = false
 	paintInvBtn()
+	refreshIntBtn()
 end
 
 -- пока идёт переключение, повторные включения игнорируются, выключение принимается всегда
@@ -756,6 +841,7 @@ requestInvis = function(state)
 		end
 		invisBusy = false
 		paintInvBtn()
+		refreshIntBtn()
 	end)
 end
 
