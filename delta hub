@@ -586,7 +586,8 @@ end
 -- ===== Невидимость: настоящий персонаж внизу, ты управляешь копией на карте =====
 local invisActual = false
 local invisSwapping = false
-local invisHome, invisReal, invisFake, invisPlat, invisLoop, invisDiedConn
+local invisHome, invisReal, invisFake, invisPlat, invisLoop, invisDiedConn, invisGhostConn
+local INV_GHOST = .55 -- прозрачность твоей копии (0 = обычная, 1 = совсем не видно)
 
 -- глубина: почти у "пола смерти", но выше него, и заведомо ниже карты
 local function invisDepth(homeY)
@@ -599,6 +600,7 @@ end
 local function invisStopLoops()
 	if invisLoop then invisLoop:Disconnect() invisLoop = nil end
 	if invisDiedConn then invisDiedConn:Disconnect() invisDiedConn = nil end
+	if invisGhostConn then invisGhostConn:Disconnect() invisGhostConn = nil end
 end
 
 local function invisFixCamera()
@@ -630,6 +632,14 @@ local function invisOn(c)
 	local ok, err = pcall(function()
 		fake.Parent = workspace
 		fake:PivotTo(home)
+		-- копия полупрозрачная: сразу видно, что невидимость включена
+		local function ghostify(q)
+			if (q:IsA("BasePart") and q.Name ~= "HumanoidRootPart") or q:IsA("Decal") or q:IsA("Texture") then
+				q.Transparency = math.max(q.Transparency, INV_GHOST)
+			end
+		end
+		for _, q in ipairs(fake:GetDescendants()) do ghostify(q) end
+		invisGhostConn = fake.DescendantAdded:Connect(ghostify)
 		local fhm = fake:WaitForChild("Humanoid", 3)
 		-- настоящий персонаж уходит вниз и стоит на платформе (платформа видна только тебе)
 		hrp.AssemblyLinearVelocity = Vector3.zero
