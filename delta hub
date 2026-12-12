@@ -540,14 +540,7 @@ local function bindSpeedWatch(h)
 end
 
 local invisBusy = false
-local function setCharTransparency(c, val)
-	if not c then return end
-	for _, q in ipairs(c:GetDescendants()) do
-		if q:IsA("BasePart") and q.Name ~= "HumanoidRootPart" then
-			q.Transparency = val
-		end
-	end
-end
+local invisReset
 local function cleanupInvisChair()
 	local ch = workspace:FindFirstChild("invischair")
 	if ch then ch:Destroy() end
@@ -582,44 +575,164 @@ local function paintInvBtn()
 	end
 end
 
-local function applyInvis(state)
-	if invisBusy then return end
-	invisBusy = true
+-- ===== Невидимость =====
+local StatsSvc = game:GetService("Stats")
+local INV_FAR = Vector3.new(-25.95, 84, 3537.55)
+local INV_GHOST = .5
+local invisActual = false
+local invisOrig = setmetatable({}, { __mode = "k" })
+local invisConn, invisDied
+
+local function isInvisPart(q)
+	return (q:IsA("BasePart") and q.Name ~= "HumanoidRootPart") or q:IsA("Decal") or q:IsA("Texture")
+end
+
+-- плавное затухание / появление, оригинальная прозрачность запоминается
+local function fadeTo(c, ghost, dur)
+	local items = {}
+	for _, q in ipairs(c:GetDescendants()) do
+		if isInvisPart(q) then
+			if invisOrig[q] == nil then invisOrig[q] = q.Transparency end
+			local o = invisOrig[q]
+			items[#items + 1] = { q = q, a = q.Transparency, b = ghost and math.max(o, INV_GHOST) or o }
+		end
+	end
+	local t0 = tick()
+	local k
+	repeat
+		k = math.clamp((tick() - t0) / dur, 0, 1)
+		k = k * k * (3 - 2 * k)
+		for _, it in ipairs(items) do
+			if it.q.Parent then it.q.Transparency = it.a + (it.b - it.a) * k end
+		end
+		RS.Heartbeat:Wait()
+	until k >= 1
+end
+
+-- ожидание зависит от пинга, чтобы сервер успел увидеть дальнюю позицию
+local function netWait()
+	local ping = .1
+	pcall(function() ping = StatsSvc.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000 end)
+	return math.clamp(ping * 2 + .08, .15, .6)
+end
+
+local function invisOn(c)
+	if not c then return false end
+	local hrp = c:FindFirstChild("HumanoidRootPart")
+	local torso = c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso")
+	local hm = c:FindFirstChildOfClass("Humanoid")
+	if not (hrp and torso and hm and hm.Health > 0) then return false end
+
+	-- камера замораживается на время телепорта, чтобы не было рывка
+	local cam = workspace.CurrentCamera
+	local lock, camType, camSubj
+	if cam and cam.CameraType == Enum.CameraType.Custom then
+		local cf = cam.CFrame
+		camType, camSubj = cam.CameraType, cam.CameraSubject
+		cam.CameraType = Enum.CameraType.Scriptable
+		lock = RS.RenderStepped:Connect(function() cam.CFrame = cf end)
+	end
+	local function unlock()
+		if lock then lock:Disconnect() lock = nil end
+		if cam and camType then
+			cam.CameraType = camType
+			if camSubj and camSubj.Parent then cam.CameraSubject = camSubj end
+		end
+	end
+
 	local ok, err = pcall(function()
-		local c = plr.Character
-		if state then
-			if c then
-				local hrp = c:FindFirstChild("HumanoidRootPart")
-				local torso = c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso")
-				if hrp and torso then
-					setCharTransparency(c, .5)
-					local savedpos = hrp.CFrame
-					task.wait()
-					c:MoveTo(Vector3.new(-25.95, 84, 3537.55))
-					task.wait(.15)
-					cleanupInvisChair()
-					local seat = new("Seat", {
-						Name = "invischair",
-						Anchored = false,
-						CanCollide = false,
-						Transparency = 1,
-						Position = Vector3.new(-25.95, 84, 3537.55)
-					}, workspace)
-					new("Weld", { Part0 = seat, Part1 = torso }, seat)
-					seat.CFrame = savedpos
-				end
-			end
-		else
-			cleanupInvisChair()
-			if c then setCharTransparency(c, 0) end
+		task.spawn(fadeTo, c, true, .3)
+		local savedTorso = torso.CFrame
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		RS.Heartbeat:Wait()
+		c:PivotTo(CFrame.new(INV_FAR))
+		task.wait(netWait())
+		cleanupInvisChair()
+		local seat = new("Seat", {
+			Name = "invischair",
+			Anchored = false,
+			CanCollide = false,
+			Transparency = 1,
+			CFrame = torso.CFrame
+		}, workspace)
+		new("Weld", { Part0 = seat, Part1 = torso }, seat)
+		RS.Heartbeat:Wait()
+		seat.CFrame = savedTorso
+		hrp.AssemblyLinearVelocity = Vector3.zero
+	end)
+	unlock()
+	if not ok then error(err, 0) end
+
+	if invisConn then invisConn:Disconnect() end
+	invisConn = c.DescendantAdded:Connect(function(q)
+		if isInvisPart(q) then
+			if invisOrig[q] == nil then invisOrig[q] = q.Transparency end
+			q.Transparency = math.max(invisOrig[q], INV_GHOST)
 		end
 	end)
-	if not ok then
-		warn("Invis error:", err)
-		S.invis = false
+	if invisDied then invisDied:Disconnect() end
+	invisDied = hm.Died:Connect(function() invisReset(false) end)
+	return true
+end
+
+local function invisOff(c)
+	if invisConn then invisConn:Disconnect() invisConn = nil end
+	if invisDied then invisDied:Disconnect() invisDied = nil end
+	cleanupInvisChair()
+	if c then
+		local hrp = c:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+		end
+		fadeTo(c, false, .3)
 	end
+	table.clear(invisOrig)
+end
+
+invisReset = function(restore)
+	if invisConn then invisConn:Disconnect() invisConn = nil end
+	if invisDied then invisDied:Disconnect() invisDied = nil end
+	cleanupInvisChair()
+	if restore then
+		for q, o in pairs(invisOrig) do
+			if q.Parent then q.Transparency = o end
+		end
+	end
+	table.clear(invisOrig)
+	invisActual = false
+	S.invis = false
 	paintInvBtn()
-	invisBusy = false
+end
+
+-- нажатия не теряются: если идёт переключение, берётся последнее желаемое состояние
+local function requestInvis(state)
+	S.invis = state and true or false
+	paintInvBtn()
+	if invisBusy then return end
+	invisBusy = true
+	task.spawn(function()
+		while invisActual ~= S.invis do
+			local c = plr.Character
+			if S.invis then
+				local ok, res = pcall(invisOn, c)
+				if ok and res then
+					invisActual = true
+				else
+					if not ok then warn("Invis error:", res) end
+					S.invis = false
+					pcall(invisOff, c)
+					invisActual = false
+				end
+			else
+				pcall(invisOff, c)
+				invisActual = false
+			end
+		end
+		invisBusy = false
+		paintInvBtn()
+	end)
 end
 
 do
@@ -651,9 +764,7 @@ do
 			idrag = false
 			imoved = false
 			if not wasMoved then
-				S.invis = not S.invis
-				paintInvBtn()
-				task.spawn(applyInvis, S.invis)
+				requestInvis(not S.invis)
 			end
 		end
 	end))
@@ -992,10 +1103,7 @@ local function set(k, v)
 		for p in pairs(beams) do clrB(p) end
 	elseif k == "invisPad" then
 		invBtn.Visible = v and not editing
-		if not v and S.invis then
-			S.invis = false
-			task.spawn(applyInvis, false)
-		end
+		if not v and S.invis then requestInvis(false) end
 	end
 end
 
@@ -1320,11 +1428,7 @@ C(plr.CharacterAdded:Connect(function(c)
 	local h = c:WaitForChild("Humanoid")
 	task.wait(.1)
 	table.clear(saved)
-	cleanupInvisChair()
-	if S.invis then
-		S.invis = false
-		paintInvBtn()
-	end
+	invisReset(false)
 	if h then
 		if h.WalkSpeed > 0 and not S.speed and not S.slow then baseSpeed = h.WalkSpeed end
 		if h.JumpPower > 0 and not S.jump then baseJump = h.JumpPower end
@@ -1370,8 +1474,7 @@ local function shutdown()
 	restoreNoclip()
 	killFly()
 	stopSpec()
-	cleanupInvisChair()
-	if plr.Character then setCharTransparency(plr.Character, 0) end
+	invisReset(true)
 	for _, p in ipairs(P:GetPlayers()) do clr1(p) end
 	for p in pairs(beams) do clrB(p) end
 	for _, c in ipairs(conns) do c:Disconnect() end
