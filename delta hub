@@ -857,16 +857,19 @@ requestInvis = function(state)
 			local c = plr.Character
 			if S.invis then
 				local ok, res = pcall(invisOn, c)
+				swapEnd()
 				if ok and res then
 					invisActual = true
 				else
 					if not ok then warn("Invis error:", res) end
 					S.invis = false
 					pcall(invisOff)
+					swapEnd()
 					invisActual = false
 				end
 			else
 				pcall(invisOff)
+				swapEnd()
 				invisActual = false
 			end
 			RS.Heartbeat:Wait()
