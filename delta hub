@@ -586,6 +586,14 @@ end
 -- ===== Невидимость: настоящий персонаж внизу, ты управляешь копией на карте =====
 local invisActual = false
 local invisSwapping = false
+local invisSwapTok = 0
+local invisFakeTools = {}
+local function swapBegin() invisSwapTok = invisSwapTok + 1 invisSwapping = true end
+local function swapEnd()
+	invisSwapTok = invisSwapTok + 1
+	local my = invisSwapTok
+	task.delay(.9, function() if invisSwapTok == my then invisSwapping = false end end)
+end
 local invisHome, invisReal, invisFake, invisPlat, invisLoop, invisDiedConn, invisGhostConn
 local INV_GHOST = .55 -- прозрачность твоей копии (0 = обычная, 1 = совсем не видно)
 local invisSurf, invisAuto, invisHoldId = false, false, 0
@@ -677,7 +685,11 @@ local function invisOn(c)
 		if q:IsA("BasePart") then invisCol[q] = q.CanCollide end
 	end
 	invisReal, invisFake, invisHome = c, fake, home
-	invisSwapping = true
+	table.clear(invisFakeTools)
+	for _, q in ipairs(fake:GetChildren()) do
+		if q:IsA("Tool") then invisFakeTools[q] = true end
+	end
+	swapBegin()
 
 	local ok, err = pcall(function()
 		fake.Parent = workspace
@@ -708,7 +720,7 @@ local function invisOn(c)
 		end
 	end)
 	if not ok then
-		invisSwapping = false
+		swapEnd()
 		error(err, 0)
 	end
 
@@ -750,7 +762,7 @@ local function invisOn(c)
 			end
 		end)
 	end)
-	task.delay(.6, function() invisSwapping = false end)
+	swapEnd()
 	return true
 end
 
@@ -763,34 +775,54 @@ local function invisOff()
 		local fh = fake:FindFirstChild("HumanoidRootPart")
 		if fh then target = fh.CFrame end
 	end
-	invisSwapping = true
+	swapBegin()
 	if real and real.Parent then
 		if target then pcall(function() real:PivotTo(target) end) end
 		local rh = real:FindFirstChild("HumanoidRootPart")
 		if rh then
+			rh.Anchored = false
 			rh.AssemblyLinearVelocity = Vector3.zero
 			rh.AssemblyAngularVelocity = Vector3.zero
 		end
+		-- вернуть столкновения всем частям настоящего персонажа
 		for q, v in pairs(invisCol) do
 			if q.Parent then q.CanCollide = v end
 		end
 		table.clear(invisCol)
+		-- инструменты, которые ты взял, пока играл за копию, возвращаются в рюкзак
+		local bp = plr:FindFirstChildOfClass("Backpack")
+		if fake and bp then
+			for _, q in ipairs(fake:GetChildren()) do
+				if q:IsA("Tool") and not invisFakeTools[q] then pcall(function() q.Parent = bp end) end
+			end
+		end
+		table.clear(invisFakeTools)
 		if plr.Character ~= real then plr.Character = real end
-		local cam = workspace.CurrentCamera
 		local rhm = real:FindFirstChildOfClass("Humanoid")
 		if rhm then
 			rhm.PlatformStand = false
 			rhm.Sit = false
 			rhm.AutoRotate = true
+			-- состояния настоящего персонажа снова включены (кроме тех, что выключены функциями меню)
+			pcall(function() rhm:SetStateEnabled(Enum.HumanoidStateType.Seated, not S.sit) end)
 			pcall(function() rhm:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 		end
-		if cam and rhm then cam.CameraSubject = rhm end
+		local cam = workspace.CurrentCamera
+		if cam and rhm then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraSubject = rhm
+		end
 		if bindSpeedWatch and rhm then bindSpeedWatch(rhm) end
+		if S.speed or S.slow then pcall(enforceSpeed, rhm) end
+		if S.jump then pcall(applyJump) end
 	end
+	-- копию удаляем не сразу: даём игре обработать смену персонажа
+	RS.Heartbeat:Wait()
+	RS.Heartbeat:Wait()
 	if fake then fake:Destroy() end
 	if invisPlat then invisPlat:Destroy() invisPlat = nil end
 	invisFake, invisReal, invisHome = nil, nil, nil
-	task.delay(.6, function() invisSwapping = false end)
+	swapEnd()
 end
 
 invisReset = function(restore)
