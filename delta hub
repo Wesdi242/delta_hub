@@ -1279,11 +1279,29 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 	local function bgApply(a)
 		if a then bgI.Image=a bgI.Visible=true else bgI.Visible=false end
 	end
+	local function loadable(u)
+		local t=new("ImageLabel",{Size=UDim2.fromOffset(2,2),BackgroundTransparency=1,ImageTransparency=.99,Image=u},gui)
+		local t0=tick()
+		while not t.IsLoaded and tick()-t0<3 do task.wait(.1)end
+		local ok=t.IsLoaded
+		t:Destroy()
+		return ok
+	end
 	local function resolve(src,file,reuse)
 		local s=tostring(src or""):match("^%s*(.-)%s*$")
 		if s==""then return nil,"пусто"end
 		local id=s:match("^rbxassetid://(%d+)$")or s:match("^(%d+)$")
-		if id then return"rbxassetid://"..id end
+		if id then
+			local u="rbxassetid://"..id
+			if loadable(u)then return u end
+			local ok,objs=pcall(function()return game:GetObjects(u)end)
+			local o=ok and objs and objs[1]
+			local tx=o and(o:IsA("Decal")or o:IsA("Texture"))and o.Texture
+			if tx and tx~=""and loadable(tx)then return tx end
+			u="rbxthumb://type=Asset&id="..id.."&w=420&h=420"
+			if loadable(u)then return u end
+			return nil,"ID не грузится (нужна публичная картинка, прошедшая модерацию)"
+		end
 		local ca=getcustomasset or getsynasset
 		if s:match("^https?://")then
 			if not(ca and writefile)then return nil,"экзекутор без getcustomasset"end
@@ -1578,7 +1596,10 @@ C(UIS.InputEnded:Connect(function(i)if dragB and ptr(i)then dragB=nil end end))
 		refresh[#refresh+1]=showTg
 		showTg()
 		stepper(p,2,"Прозрачность фона",function()return ui.bgTr end,function(n)ui.bgTr=n applyAll(true)end,.05,0,.95,function(v)return math.floor(v*100+.5).."%"end)
-		imgSection(p,3,"Картинка на фон меню","bgs","DeltaHub_bg.png",bgApply)
+		imgSection(p,3,"Картинка на фон меню","bgs","DeltaHub_bg.png",function(a)
+			if a then ui.bgOn=true showTg()end
+			bgApply(a)
+		end)
 	end
 	-- вкладка 4: размер
 	do
